@@ -1,0 +1,46 @@
+{
+  "features": [
+    "proto_enc",
+    "src_port",
+    "dst_port",
+    "pkt_size",
+    "ttl",
+    "tcp_flags",
+    "flag_ratio",
+    "is_well_known_port",
+    "is_ephemeral_src",
+    "size_to_ttl",
+    "port_ratio"
+  ],
+  "proto_map": {
+    "TCP": 0,
+    "UDP": 1,
+    "ICMP": 2,
+    "DNS": 1,
+    "HTTP": 0,
+    "ARP": 7,
+    "TLS": 0,
+    "OTHER": 7
+  },
+  "model_version": "4.2",
+  "dataset": "CICIDS2017",
+  "files_used": [
+    "Tuesday-WorkingHours.pcap_ISCX.csv",
+    "Friday-WorkingHours-Afternoon-PortScan.pcap_ISCX.csv",
+    "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv"
+  ],
+  "train_samples": 20000,
+  "n_normal": 10000,
+  "n_suspicious": 10000,
+  "accuracy": 0.9985,
+  "f1_cv_mean": 0.9979,
+  "rf_threshold": 0.45,
+  "iso_contamination": 0.08,
+  "attack_types": [
+    "FTP-Patator",
+    "SSH-Patator",
+    "PortScan",
+    "DDoS"
+  ],
+  "feature_alignment": "single-packet (matches backend v4.2)"
+}

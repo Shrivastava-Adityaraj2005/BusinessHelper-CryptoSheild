@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CryptoShield — ML Security Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* ═══════════════════════════════════════════════════════
+   BASE
+═══════════════════════════════════════════════════════ */
+:root {
+  --bg:      #080c14;
+  --panel:   #0d1321;
+  --panel2:  #111827;
+  --border:  #1a2540;
+  --accent:  #00d4ff;
+  --green:   #00ff88;
+  --red:     #ff3b3b;
+  --yellow:  #ffbb00;
+  --purple:  #a855f7;
+  --orange:  #f97316;
+  --text:    #cdd8f0;
+  --muted:   #4a5a7a;
+  --font:    'Segoe UI', 'Consolas', monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;overflow-x:hidden}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:#0a0e1a}
+::-webkit-scrollbar-thumb{background:#1e3050;border-radius:3px}
+
+/* ═══════════════════════════════════════════════════════
+   HEADER
+═══════════════════════════════════════════════════════ */
+header{
+  background:linear-gradient(90deg,#08101e,#0d1a2e);
+  border-bottom:1px solid var(--border);
+  padding:10px 20px;
+  display:flex;align-items:center;justify-content:space-between;
+  position:sticky;top:0;z-index:100;
+}
+.logo-area{display:flex;align-items:center;gap:14px}
+.logo-icon{font-size:26px}
+.logo-text h1{font-size:17px;font-weight:800;color:var(--accent);letter-spacing:2px;text-transform:uppercase}
+.logo-text .sub{font-size:10px;color:var(--muted);letter-spacing:1px}
+.header-center{display:flex;align-items:center;gap:16px;font-size:11px}
+.badge{padding:3px 10px;border-radius:20px;font-weight:700;font-size:10px;letter-spacing:1px}
+.badge.green{background:rgba(0,255,136,.15);color:var(--green);border:1px solid rgba(0,255,136,.3)}
+.badge.red{background:rgba(255,59,59,.15);color:var(--red);border:1px solid rgba(255,59,59,.3)}
+.badge.yellow{background:rgba(255,187,0,.15);color:var(--yellow);border:1px solid rgba(255,187,0,.3)}
+.header-right{display:flex;align-items:center;gap:12px;font-size:11px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.dot.green{background:var(--green);box-shadow:0 0 8px var(--green);animation:blink 2s infinite}
+.dot.red{background:var(--red);box-shadow:0 0 8px var(--red)}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ═══════════════════════════════════════════════════════
+   ALERT BANNER
+═══════════════════════════════════════════════════════ */
+#alert-banner{
+  display:none;padding:10px 20px;
+  background:rgba(255,59,59,.1);border-bottom:1px solid rgba(255,59,59,.4);
+  color:var(--red);font-size:12px;font-weight:700;letter-spacing:.5px;
+  animation:slideDown .3s ease;
+}
+@keyframes slideDown{from{transform:translateY(-100%)}to{transform:translateY(0)}}
+
+/* ═══════════════════════════════════════════════════════
+   TOOLBAR
+═══════════════════════════════════════════════════════ */
+.toolbar{
+  background:var(--panel);border-bottom:1px solid var(--border);
+  padding:10px 20px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+}
+.tbtn{
+  padding:7px 16px;border-radius:6px;border:1px solid var(--border);
+  background:var(--panel2);color:var(--text);cursor:pointer;font-size:12px;font-weight:600;
+  display:flex;align-items:center;gap:6px;transition:.2s;letter-spacing:.3px;
+}
+.tbtn:hover{border-color:var(--accent);color:var(--accent)}
+.tbtn.danger:hover{border-color:var(--red);color:var(--red)}
+.tbtn.active{background:rgba(0,212,255,.1);border-color:var(--accent);color:var(--accent)}
+.toolbar-sep{width:1px;height:28px;background:var(--border);margin:0 4px}
+.elapsed-box{margin-left:auto;font-size:11px;color:var(--muted);display:flex;align-items:center;gap:16px}
+.elapsed-box span b{color:var(--accent)}
+
+/* ═══════════════════════════════════════════════════════
+   MAIN LAYOUT
+═══════════════════════════════════════════════════════ */
+.main{padding:14px 16px;display:flex;flex-direction:column;gap:14px}
+
+/* ═══════════════════════════════════════════════════════
+   KPI ROW  (top stat cards)
+═══════════════════════════════════════════════════════ */
+.kpi-row{display:grid;grid-template-columns:repeat(7,1fr);gap:10px}
+@media(max-width:1200px){.kpi-row{grid-template-columns:repeat(4,1fr)}}
+.kpi{
+  background:var(--panel);border:1px solid var(--border);border-radius:8px;
+  padding:12px 14px;position:relative;overflow:hidden;cursor:default;
+}
+.kpi::after{
+  content:'';position:absolute;bottom:0;left:0;right:0;height:2px;
+}
+.kpi.c-cyan::after  {background:var(--accent)}
+.kpi.c-green::after {background:var(--green)}
+.kpi.c-red::after   {background:var(--red)}
+.kpi.c-yellow::after{background:var(--yellow)}
+.kpi.c-purple::after{background:var(--purple)}
+.kpi.c-orange::after{background:var(--orange)}
+.kpi.c-pink::after  {background:#ec4899}
+.kpi-label{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+.kpi-value{font-size:28px;font-weight:900;line-height:1}
+.kpi.c-cyan .kpi-value  {color:var(--accent)}
+.kpi.c-green .kpi-value {color:var(--green)}
+.kpi.c-red .kpi-value   {color:var(--red)}
+.kpi.c-yellow .kpi-value{color:var(--yellow)}
+.kpi.c-purple .kpi-value{color:var(--purple)}
+.kpi.c-orange .kpi-value{color:var(--orange)}
+.kpi.c-pink .kpi-value  {color:#ec4899}
+.kpi-sub{font-size:9px;color:var(--muted);margin-top:4px}
+
+/* ═══════════════════════════════════════════════════════
+   ATTACK CARDS (middle row)
+═══════════════════════════════════════════════════════ */
+.attack-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+@media(max-width:1100px){.attack-row{grid-template-columns:repeat(3,1fr)}}
+.atk-card{
+  background:var(--panel);border:1px solid var(--border);border-radius:8px;
+  padding:12px 14px;display:flex;align-items:flex-start;gap:10px;
+}
+.atk-icon{font-size:22px;line-height:1}
+.atk-info{flex:1;min-width:0}
+.atk-count{font-size:24px;font-weight:900}
+.atk-name{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-top:2px}
+.atk-src{font-size:10px;margin-top:6px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.atk-card.c-red   .atk-count{color:var(--red)}
+.atk-card.c-yellow .atk-count{color:var(--yellow)}
+.atk-card.c-purple .atk-count{color:var(--purple)}
+.atk-card.c-cyan  .atk-count{color:var(--accent)}
+.atk-card.c-orange .atk-count{color:var(--orange)}
+
+/* ═══════════════════════════════════════════════════════
+   CHARTS ROW
+═══════════════════════════════════════════════════════ */
+.charts-row{display:grid;grid-template-columns:2fr 1.2fr 1.2fr 1fr;gap:10px}
+@media(max-width:1200px){.charts-row{grid-template-columns:1fr 1fr}}
+.chart-panel{
+  background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden;
+}
+.chart-head{
+  padding:9px 14px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.chart-head h3{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--accent)}
+.chart-badge{font-size:10px;padding:2px 8px;border-radius:10px;font-weight:700}
+.chart-badge.live{background:rgba(0,255,136,.15);color:var(--green)}
+.chart-badge.frozen{background:rgba(74,90,122,.2);color:var(--muted)}
+.chart-body{padding:10px;position:relative}
+canvas{max-width:100%}
+
+/* ML status bars */
+.ml-bars{padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+.ml-bar-row{display:flex;flex-direction:column;gap:3px}
+.ml-bar-label{display:flex;justify-content:space-between;font-size:10px}
+.ml-bar-label span:first-child{color:var(--muted)}
+.ml-bar-label span:last-child{color:var(--accent);font-weight:700}
+.ml-bar-track{height:6px;background:#1a2540;border-radius:3px;overflow:hidden}
+.ml-bar-fill{height:100%;border-radius:3px;transition:width .5s}
+
+/* ═══════════════════════════════════════════════════════
+   BOTTOM ROW — packet feed + encrypted log
+═══════════════════════════════════════════════════════ */
+.bottom-row{display:grid;grid-template-columns:1.6fr 1fr;gap:10px}
+@media(max-width:1000px){.bottom-row{grid-template-columns:1fr}}
+
+/* Packet feed table */
+.feed-panel{
+  background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden;
+}
+.feed-head{
+  padding:9px 14px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.feed-head h3{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--accent)}
+.feed-controls{display:flex;align-items:center;gap:8px}
+.feed-count{font-size:10px;color:var(--muted)}
+.auto-scroll-btn{
+  font-size:10px;padding:2px 8px;border-radius:10px;border:1px solid var(--border);
+  background:transparent;color:var(--muted);cursor:pointer;font-weight:700;
+}
+.auto-scroll-btn.on{background:rgba(0,255,136,.1);color:var(--green);border-color:rgba(0,255,136,.3)}
+.feed-table-wrap{max-height:260px;overflow-y:auto}
+.feed-table{width:100%;border-collapse:collapse;font-size:11px;font-family:monospace}
+.feed-table th{
+  padding:6px 10px;text-align:left;font-size:9px;text-transform:uppercase;
+  letter-spacing:.8px;color:var(--muted);border-bottom:1px solid var(--border);
+  background:var(--panel);position:sticky;top:0;
+}
+.feed-table td{padding:5px 10px;border-bottom:1px solid #0f1827;white-space:nowrap}
+.feed-table tr.susp td{background:rgba(255,59,59,.06)}
+.feed-table tr:hover td{background:rgba(0,212,255,.04)}
+.proto-tag{
+  display:inline-block;padding:1px 6px;border-radius:3px;font-size:9px;font-weight:700;
+}
+.proto-tag.HTTP{background:rgba(0,212,255,.15);color:var(--accent)}
+.proto-tag.TLS{background:rgba(168,85,247,.15);color:var(--purple)}
+.proto-tag.DNS{background:rgba(0,255,136,.15);color:var(--green)}
+.proto-tag.AUTH{background:rgba(255,187,0,.15);color:var(--yellow)}
+.proto-tag.OTHER{background:rgba(74,90,122,.15);color:var(--muted)}
+.status-ok{color:var(--green)}
+.status-warn{color:var(--yellow)}
+.status-bad{color:var(--red)}
+.susp-badge{background:rgba(255,59,59,.2);color:var(--red);padding:1px 5px;border-radius:3px;font-size:9px;font-weight:700}
+.norm-badge{background:rgba(0,255,136,.1);color:var(--green);padding:1px 5px;border-radius:3px;font-size:9px;font-weight:700}
+
+/* ═══════════════════════════════════════════════════════
+   ENCRYPTED LOG PANEL
+═══════════════════════════════════════════════════════ */
+.log-panel{
+  background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden;
+}
+.log-head{
+  padding:9px 14px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.log-head h3{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--accent)}
+.log-count-badge{font-size:10px;padding:2px 8px;border-radius:10px;
+  background:rgba(255,187,0,.1);color:var(--yellow);border:1px solid rgba(255,187,0,.2);font-weight:700}
+.log-feed{max-height:260px;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.log-entry{
+  background:#080e1a;border:1px solid var(--border);border-radius:6px;padding:8px 10px;
+  font-size:11px;font-family:monospace;
+}
+.log-entry .le-header{display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap}
+.log-entry .le-time{color:var(--muted);font-size:10px}
+.log-entry .le-type{font-weight:700}
+.log-entry .le-type.TEMP_BLOCK{color:var(--yellow)}
+.log-entry .le-type.BLACKLIST{color:var(--red)}
+.log-entry .le-type.DPI_ATTACK{color:var(--orange)}
+.log-entry .le-type.UNBLOCK{color:var(--green)}
+.log-entry .le-type.RESET{color:var(--muted)}
+.log-entry .le-type.EXPORT{color:var(--accent)}
+.log-entry .le-ip{color:var(--accent);font-size:10px}
+.log-entry .le-reason{color:var(--muted);font-size:10px;word-break:break-all}
+
+/* ═══════════════════════════════════════════════════════
+   BOTTOM SECTION — blocked IPs + blacklist + config
+═══════════════════════════════════════════════════════ */
+.mgmt-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+@media(max-width:1000px){.mgmt-row{grid-template-columns:1fr}}
+.mgmt-panel{
+  background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden;
+}
+.mgmt-head{
+  padding:9px 14px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.mgmt-head h3{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--accent)}
+.mgmt-body{padding:10px 14px}
+table.mgmt-table{width:100%;border-collapse:collapse;font-size:11px}
+table.mgmt-table th{
+  padding:5px 6px;text-align:left;font-size:9px;text-transform:uppercase;
+  letter-spacing:.8px;color:var(--muted);border-bottom:1px solid var(--border);
+}
+table.mgmt-table td{padding:6px 6px;border-bottom:1px solid #0f1827;font-family:monospace}
+table.mgmt-table tr:last-child td{border-bottom:none}
+.tag{display:inline-block;padding:1px 7px;border-radius:3px;font-size:10px;font-weight:700}
+.tag.temp{background:rgba(255,187,0,.15);color:var(--yellow)}
+.tag.perm{background:rgba(255,59,59,.15);color:var(--red)}
+.ibtn{
+  padding:3px 8px;border-radius:4px;border:none;cursor:pointer;font-size:10px;font-weight:700;
+}
+.ibtn.unblock{background:rgba(0,255,136,.15);color:var(--green)}
+.ibtn.unblock:hover{background:rgba(0,255,136,.3)}
+.ibtn.remove{background:rgba(255,59,59,.15);color:var(--red)}
+.ibtn.remove:hover{background:rgba(255,59,59,.3)}
+.empty-row{text-align:center;padding:16px;color:var(--muted);font-size:11px}
+
+/* config bars */
+.cfg-section{margin-bottom:12px}
+.cfg-title{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+.cfg-row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #0f1827;font-size:11px}
+.cfg-row:last-child{border-bottom:none}
+.cfg-row .ck{color:var(--muted)}
+.cfg-row .cv{color:var(--accent);font-weight:700}
+
+/* ═══════════════════════════════════════════════════════
+   STATUS BAR (footer)
+═══════════════════════════════════════════════════════ */
+.statusbar{
+  background:var(--panel);border-top:1px solid var(--border);
+  padding:5px 16px;display:flex;align-items:center;gap:20px;font-size:10px;color:var(--muted);
+  position:sticky;bottom:0;z-index:100;flex-wrap:wrap;
+}
+.statusbar b{color:var(--accent)}
+</style>
+</head>
+<body>
+
+<!-- ═══ HEADER ═══ -->
+<header>
+  <div class="logo-area">
+    <span class="logo-icon">🛡️</span>
+    <div class="logo-text">
+      <h1>CryptoShield</h1>
+      <div class="sub">Business Helper · ML Security Intelligence Platform</div>
+    </div>
+  </div>
+  <div class="header-center">
+    <span id="hdr-status" class="badge green">● MONITORING</span>
+    <span id="hdr-acc" class="badge green" style="display:none">ML READY</span>
+    <span id="hdr-iface" style="color:var(--muted);font-size:10px">IFACE: localhost:5000</span>
+  </div>
+  <div class="header-right">
+    <span>ANOMALY: <b id="hdr-anom">0</b></span>
+    <span>BLOCKED: <b id="hdr-blk" style="color:var(--red)">0</b></span>
+    <span id="hdr-time" style="color:var(--accent)"></span>
+    <span class="dot green" id="conn-dot"></span>
+  </div>
+</header>
+
+<!-- ═══ ALERT BANNER ═══ -->
+<div id="alert-banner">⚠ ATTACK DETECTED — <span id="alert-count">0</span> suspicious events &nbsp;|&nbsp; <span id="alert-types">0</span> attack types</div>
+
+<!-- ═══ TOOLBAR ═══ -->
+<div class="toolbar">
+  <button class="tbtn active" id="btn-monitor" onclick="toggleMonitor()">▶ MONITOR</button>
+  <button class="tbtn" id="btn-pause" onclick="pauseMonitor()" style="display:none">⏸ PAUSE</button>
+  <div class="toolbar-sep"></div>
+  <button class="tbtn" onclick="downloadLog()">🔒 VIEW LOG</button>
+  <button class="tbtn" onclick="exportLog()">⬆ EXPORT</button>
+  <button class="tbtn" onclick="window.open('http://127.0.0.1:5000/security/geoip/map','_blank')">🗺 THREAT MAP</button>
+  <button class="tbtn danger" onclick="resetStats()">✕ CLEAR</button>
+  <div class="toolbar-sep"></div>
+  <div class="elapsed-box">
+    <span>ELAPSED <b id="elapsed">00:00:00</b></span>
+    <span>REQ/S <b id="rps">0</b></span>
+    <span>BW <b id="bw-val">0 B/s</b></span>
+    <span id="last-refresh" style="color:var(--muted);font-size:10px">Connecting...</span>
+  </div>
+</div>
+
+<div class="main">
+
+  <!-- ═══ KPI ROW ═══ -->
+  <div class="kpi-row">
+    <div class="kpi c-cyan">
+      <div class="kpi-label">Total Requests</div>
+      <div class="kpi-value" id="k-total">0</div>
+      <div class="kpi-sub">HTTP captured</div>
+    </div>
+    <div class="kpi c-green">
+      <div class="kpi-label">Normal</div>
+      <div class="kpi-value" id="k-normal">0</div>
+      <div class="kpi-sub">ML benign</div>
+    </div>
+    <div class="kpi c-red">
+      <div class="kpi-label">Suspicious</div>
+      <div class="kpi-value" id="k-susp">0</div>
+      <div class="kpi-sub">ML flagged</div>
+    </div>
+    <div class="kpi c-orange">
+      <div class="kpi-label">Anomalies</div>
+      <div class="kpi-value" id="k-anom">0</div>
+      <div class="kpi-sub">IsoForest</div>
+    </div>
+    <div class="kpi c-purple">
+      <div class="kpi-label">Unique IPs</div>
+      <div class="kpi-value" id="k-ips">0</div>
+      <div class="kpi-sub">distinct hosts</div>
+    </div>
+    <div class="kpi c-yellow">
+      <div class="kpi-label">Data Volume</div>
+      <div class="kpi-value" id="k-data">0</div>
+      <div class="kpi-sub" id="k-data-unit">bytes total</div>
+    </div>
+    <div class="kpi c-pink">
+      <div class="kpi-label">Encrypted Log</div>
+      <div class="kpi-value" id="k-log">0</div>
+      <div class="kpi-sub">AES-256 records</div>
+    </div>
+  </div>
+
+  <!-- ═══ ATTACK TYPE CARDS ═══ -->
+  <div class="attack-row">
+    <div class="atk-card c-red">
+      <div class="atk-icon">⚡</div>
+      <div class="atk-info">
+        <div class="atk-count" id="a-dos">0</div>
+        <div class="atk-name">DoS / SYN Flood</div>
+        <div class="atk-src" id="a-dos-src">No sources detected</div>
+      </div>
+    </div>
+    <div class="atk-card c-yellow">
+      <div class="atk-icon">🔑</div>
+      <div class="atk-info">
+        <div class="atk-count" id="a-brute">0</div>
+        <div class="atk-name">Brute Force / Auth</div>
+        <div class="atk-src" id="a-brute-src">No sources detected</div>
+      </div>
+    </div>
+    <div class="atk-card c-purple">
+      <div class="atk-icon">🔍</div>
+      <div class="atk-info">
+        <div class="atk-count" id="a-scan">0</div>
+        <div class="atk-name">Path Scanning</div>
+        <div class="atk-src" id="a-scan-src">No sources detected</div>
+      </div>
+    </div>
+    <div class="atk-card c-cyan">
+      <div class="atk-icon">💉</div>
+      <div class="atk-info">
+        <div class="atk-count" id="a-dpi">0</div>
+        <div class="atk-name">SQL/XSS / DPI</div>
+        <div class="atk-src" id="a-dpi-src">No sources detected</div>
+      </div>
+    </div>
+    <div class="atk-card c-orange">
+      <div class="atk-icon">📦</div>
+      <div class="atk-info">
+        <div class="atk-count" id="a-blocked">0</div>
+        <div class="atk-name">Total Blocked</div>
+        <div class="atk-src" id="a-blocked-src">Temp + Permanent</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ CHARTS ROW ═══ -->
+  <div class="charts-row">
+
+    <!-- Threat Timeline -->
+    <div class="chart-panel">
+      <div class="chart-head">
+        <h3>🕒 Threat Timeline</h3>
+        <span class="chart-badge live" id="tl-badge">LIVE</span>
+      </div>
+      <div class="chart-body" style="height:160px">
+        <canvas id="chart-timeline"></canvas>
+      </div>
+    </div>
+
+    <!-- Protocol Mix -->
+    <div class="chart-panel">
+      <div class="chart-head">
+        <h3>📡 Protocol Mix</h3>
+        <span class="chart-badge frozen" id="pm-badge">FINAL</span>
+      </div>
+      <div class="chart-body" style="height:160px">
+        <canvas id="chart-proto"></canvas>
+      </div>
+    </div>
+
+    <!-- Bandwidth -->
+    <div class="chart-panel">
+      <div class="chart-head">
+        <h3>📶 Bandwidth</h3>
+        <span class="chart-badge live">ROLLING</span>
+      </div>
+      <div class="chart-body" style="height:160px">
+        <canvas id="chart-bw"></canvas>
+      </div>
+    </div>
+
+    <!-- ML Status -->
+    <div class="chart-panel">
+      <div class="chart-head">
+        <h3>🤖 ML Model Status</h3>
+        <span class="chart-badge live" id="ml-badge">ACTIVE</span>
+      </div>
+      <div class="ml-bars" id="ml-bars">
+        <div class="ml-bar-row">
+          <div class="ml-bar-label"><span>Normal Traffic</span><span id="ml-normal-pct">0%</span></div>
+          <div class="ml-bar-track"><div class="ml-bar-fill" id="ml-normal-bar" style="width:0%;background:var(--green)"></div></div>
+        </div>
+        <div class="ml-bar-row">
+          <div class="ml-bar-label"><span>Suspicious</span><span id="ml-susp-pct">0%</span></div>
+          <div class="ml-bar-track"><div class="ml-bar-fill" id="ml-susp-bar" style="width:0%;background:var(--red)"></div></div>
+        </div>
+        <div class="ml-bar-row">
+          <div class="ml-bar-label"><span>Anomaly Score</span><span id="ml-anom-pct">0%</span></div>
+          <div class="ml-bar-track"><div class="ml-bar-fill" id="ml-anom-bar" style="width:0%;background:var(--orange)"></div></div>
+        </div>
+        <div class="ml-bar-row">
+          <div class="ml-bar-label"><span>Blocked Rate</span><span id="ml-blk-pct">0%</span></div>
+          <div class="ml-bar-track"><div class="ml-bar-fill" id="ml-blk-bar" style="width:0%;background:var(--yellow)"></div></div>
+        </div>
+        <div style="margin-top:10px;font-size:10px;color:var(--muted)">
+          ATTACK TYPES DETECTED
+          <div id="atk-type-list" style="margin-top:6px;display:flex;flex-direction:column;gap:3px"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ═══ LIVE PACKET FEED + ENCRYPTED LOG ═══ -->
+  <div class="bottom-row">
+
+    <!-- Live Packet Feed -->
+    <div class="feed-panel">
+      <div class="feed-head">
+        <h3>📡 Live Request Feed</h3>
+        <div class="feed-controls">
+          <span class="feed-count" id="feed-count">0 requests</span>
+          <button class="auto-scroll-btn on" id="scroll-btn" onclick="toggleAutoScroll()">AUTO-SCROLL</button>
+        </div>
+      </div>
+      <div class="feed-table-wrap" id="feed-wrap">
+        <table class="feed-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>TIME</th>
+              <th>SRC IP</th>
+              <th>DST</th>
+              <th>PROTO</th>
+              <th>METHOD</th>
+              <th>PATH</th>
+              <th>STATUS</th>
+              <th>SIZE</th>
+              <th>ML</th>
+            </tr>
+          </thead>
+          <tbody id="feed-body">
+            <tr><td colspan="10" class="empty-row">Waiting for requests...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Encrypted Log -->
+    <div class="log-panel">
+      <div class="log-head">
+        <h3>🔒 Encrypted Log</h3>
+        <span class="log-count-badge" id="log-badge">0 records</span>
+      </div>
+      <div class="log-feed" id="log-feed">
+        <div style="color:var(--muted);font-size:11px;text-align:center;padding:20px">
+          AES-256 encrypted · Waiting for events...
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ═══ PACKET METADATA ROW ═══ -->
+  <div style="margin-top:10px; margin-bottom:10px;">
+    <div class="feed-panel" style="width: 100%;">
+      <div class="feed-head">
+        <h3>📊 Packet Metadata Details</h3>
+        <div class="feed-controls">
+          <span class="feed-count" style="color:var(--accent)">Deep Packet Inspection</span>
+        </div>
+      </div>
+      <div class="feed-table-wrap" id="meta-wrap">
+        <table class="feed-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>TIME</th>
+              <th>SRC IP</th>
+              <th>DST</th>
+              <th>PROTO</th>
+              <th>TLS VER</th>
+              <th>CIPHER SUITE</th>
+              <th>DNS QUERY</th>
+              <th>USER-AGENT / APP INFO</th>
+              <th>ML</th>
+            </tr>
+          </thead>
+          <tbody id="meta-body">
+            <tr><td colspan="10" class="empty-row">Waiting for packets...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ MANAGEMENT ROW ═══ -->
+  <div class="mgmt-row">
+
+    <!-- Temp Blocked -->
+    <div class="mgmt-panel">
+      <div class="mgmt-head">
+        <h3>⏱ Temporarily Blocked</h3>
+        <span id="temp-count" style="font-size:10px;color:var(--muted)">0 IPs</span>
+      </div>
+      <div class="mgmt-body">
+        <table class="mgmt-table">
+          <thead><tr><th>IP Address</th><th>Expires</th><th>Action</th></tr></thead>
+          <tbody id="temp-table"><tr><td colspan="3" class="empty-row">No blocked IPs ✓</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Permanent Blacklist -->
+    <div class="mgmt-panel">
+      <div class="mgmt-head">
+        <h3>🚫 Permanent Blacklist</h3>
+        <span id="black-count" style="font-size:10px;color:var(--muted)">0 IPs</span>
+      </div>
+      <div class="mgmt-body">
+        <table class="mgmt-table">
+          <thead><tr><th>IP Address</th><th>Status</th><th>Action</th></tr></thead>
+          <tbody id="black-table"><tr><td colspan="3" class="empty-row">No blacklisted IPs ✓</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Config -->
+    <div class="mgmt-panel">
+      <div class="mgmt-head">
+        <h3>⚙️ Active Configuration</h3>
+      </div>
+      <div class="mgmt-body" id="config-body" style="font-size:11px">Loading...</div>
+    </div>
+
+  </div>
+
+</div><!-- /main -->
+
+<!-- ═══ STATUS BAR ═══ -->
+<div class="statusbar">
+  <span>CryptoShield v2.0 · ML-Powered Security Layer</span>
+  <span>ML: <b id="sb-ml">active</b></span>
+  <span>Total: <b id="sb-total">0</b> | Susp: <b id="sb-susp" style="color:var(--red)">0</b> | Anom: <b id="sb-anom" style="color:var(--orange)">0</b></span>
+  <span>BPF: <b>HTTP/5000</b></span>
+  <span id="sb-time" style="margin-left:auto;color:var(--accent)"></span>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════
+const API      = 'http://127.0.0.1:5000';
+let monitoring = true;
+let autoScroll = true;
+let startTime  = Date.now();
+let pollTimer  = null;
+let prevTotal  = 0;
+let rpsWindow  = [];
+
+// In-memory event log
+const eventsLog = [];
+
+// IPs seen
+const seenIPs = new Set();
+let totalBytes = 0;
+
+// ═══════════════════════════════════════════════════════
+//  CHARTS SETUP
+// ═══════════════════════════════════════════════════════
+const CHART_OPTS = {
+  responsive: true,
+  maintainAspectRatio: false,
+  animation: { duration: 300 },
+  plugins: { legend: { display: false } },
+};
+
+// Threat Timeline
+const tlCtx = document.getElementById('chart-timeline').getContext('2d');
+const tlData = { labels: Array(30).fill(''), datasets: [{
+  data: Array(30).fill(0),
+  borderColor: '#ff3b3b',
+  backgroundColor: 'rgba(255,59,59,0.12)',
+  fill: true, tension: 0.4, pointRadius: 0, borderWidth: 1.5,
+}]};
+const tlChart = new Chart(tlCtx, {
+  type: 'line', data: tlData,
+  options: { ...CHART_OPTS, scales: {
+    x: { display: false },
+    y: { display: true, min: 0, ticks: { color: '#4a5a7a', font: { size: 9 } },
+         grid: { color: '#0f1827' } }
+  }}
+});
+
+// Protocol Mix (donut)
+const pmCtx = document.getElementById('chart-proto').getContext('2d');
+const pmChart = new Chart(pmCtx, {
+  type: 'doughnut',
+  data: {
+    labels: ['HTTP','AUTH','TLS','DNS','OTHER'],
+    datasets: [{ data: [1,0,0,0,0],
+      backgroundColor: ['#00d4ff','#ffbb00','#a855f7','#00ff88','#4a5a7a'],
+      borderWidth: 0, hoverOffset: 4,
+    }]
+  },
+  options: {
+    ...CHART_OPTS,
+    plugins: {
+      legend: {
+        display: true,
+        position: 'bottom',
+        labels: { color: '#4a5a7a', font: { size: 9 }, boxWidth: 10, padding: 6 }
+      }
+    },
+    cutout: '65%',
+  }
+});
+
+// Bandwidth
+const bwCtx = document.getElementById('chart-bw').getContext('2d');
+const bwData = { labels: Array(30).fill(''), datasets: [{
+  data: Array(30).fill(0),
+  borderColor: '#00d4ff',
+  backgroundColor: 'rgba(0,212,255,0.08)',
+  fill: true, tension: 0.4, pointRadius: 0, borderWidth: 1.5,
+}]};
+const bwChart = new Chart(bwCtx, {
+  type: 'line', data: bwData,
+  options: { ...CHART_OPTS, scales: {
+    x: { display: false },
+    y: { display: true, min: 0, ticks: { color: '#4a5a7a', font: { size: 9 },
+         callback: v => fmtBytes(v, 0) }, grid: { color: '#0f1827' } }
+  }}
+});
+
+// ═══════════════════════════════════════════════════════
+//  UTILS
+// ═══════════════════════════════════════════════════════
+function fmtBytes(b, dec=1) {
+  if (b < 1024) return b + ' B';
+  if (b < 1024*1024) return (b/1024).toFixed(dec) + ' KB';
+  return (b/1024/1024).toFixed(dec) + ' MB';
+}
+function fmtBytesRate(b) {
+  if (b < 1024) return b.toFixed(0) + ' B/s';
+  if (b < 1024*1024) return (b/1024).toFixed(1) + ' KB/s';
+  return (b/1024/1024).toFixed(2) + ' MB/s';
+}
+function padZ(n) { return String(n).padStart(2,'0'); }
+function elapsed() {
+  const s = Math.floor((Date.now() - startTime) / 1000);
+  return `${padZ(Math.floor(s/3600))}:${padZ(Math.floor((s%3600)/60))}:${padZ(s%60)}`;
+}
+function statusClass(code) {
+  if (code < 300) return 'status-ok';
+  if (code < 400) return 'status-warn';
+  return 'status-bad';
+}
+function protoTag(p) {
+  return `<span class="proto-tag ${p||'OTHER'}">${p||'OTHER'}</span>`;
+}
+function truncate(str, n) { return str && str.length > n ? str.slice(0, n) + '…' : str; }
+
+// Clock
+function updateClock() {
+  const t = new Date().toLocaleTimeString();
+  document.getElementById('hdr-time').textContent = t;
+  document.getElementById('sb-time').textContent  = t;
+  document.getElementById('elapsed').textContent  = elapsed();
+}
+setInterval(updateClock, 1000);
+
+// ═══════════════════════════════════════════════════════
+//  MAIN FETCH
+// ═══════════════════════════════════════════════════════
+async function fetchAll() {
+  if (!monitoring) return;
+  try {
+    const [statsRes, feedRes] = await Promise.all([
+      fetch(`${API}/security/stats`),
+      fetch(`${API}/security/feed`),
+    ]);
+    if (!statsRes.ok || !feedRes.ok) throw new Error('server');
+
+    const stats = await statsRes.json();
+    const feed  = await feedRes.json();
+
+    document.getElementById('conn-dot').className = 'dot green';
+    document.getElementById('last-refresh').textContent = 'Updated ' + new Date().toLocaleTimeString();
+    document.getElementById('hdr-acc').style.display = 'inline-block';
+
+    renderStats(stats, feed);
+    renderFeed(feed);
+    updateCharts(feed);
+
+  } catch(e) {
+    document.getElementById('conn-dot').className = 'dot red';
+    document.getElementById('last-refresh').textContent = 'Server unreachable';
+    document.getElementById('hdr-status').className = 'badge red';
+    document.getElementById('hdr-status').textContent = '● DISCONNECTED';
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  RENDER STATS
+// ═══════════════════════════════════════════════════════
+function renderStats(d, feed) {
+  const s   = d.stats;
+  const mls = feed.ml_stats;
+  const suspicious = s.brute_force_detected + s.dos_detected + s.scan_detected + s.dpi_detected;
+
+  // KPIs
+  document.getElementById('k-total').textContent  = s.total_requests;
+  document.getElementById('k-normal').textContent = mls.normal;
+  document.getElementById('k-susp').textContent   = mls.suspicious;
+  document.getElementById('k-anom').textContent   = mls.anomalies;
+  document.getElementById('k-log').textContent    = feed.encrypted_log_records;
+
+  // Unique IPs from packet feed
+  (feed.packets || []).forEach(p => seenIPs.add(p.src));
+  document.getElementById('k-ips').textContent = seenIPs.size;
+
+  // Data volume from feed packets
+  const vol = (feed.packets || []).reduce((a, p) => a + (p.length||0), 0);
+  if (vol > totalBytes) totalBytes = vol;
+  const dv = document.getElementById('k-data');
+  const du = document.getElementById('k-data-unit');
+  if (totalBytes < 1024) { dv.textContent = totalBytes; du.textContent = 'bytes total'; }
+  else if (totalBytes < 1024*1024) { dv.textContent = (totalBytes/1024).toFixed(1); du.textContent = 'KB total'; }
+  else { dv.textContent = (totalBytes/1024/1024).toFixed(2); du.textContent = 'MB total'; }
+
+  // Header badges
+  document.getElementById('hdr-anom').textContent  = mls.anomalies;
+  document.getElementById('hdr-blk').textContent   = s.blocked_requests;
+
+  // Attack cards
+  document.getElementById('a-dos').textContent    = s.dos_detected;
+  document.getElementById('a-brute').textContent  = s.brute_force_detected;
+  document.getElementById('a-scan').textContent   = s.scan_detected;
+  document.getElementById('a-dpi').textContent    = s.dpi_detected;
+  document.getElementById('a-blocked').textContent= s.blocked_requests;
+
+  // Source IPs for attack cards
+  const blocked = d.currently_blocked_ips;
+  const bIPs = Object.keys(blocked);
+  if (bIPs.length) {
+    ['a-dos-src','a-brute-src','a-scan-src','a-dpi-src'].forEach((id, i) => {
+      if (bIPs[i]) document.getElementById(id).textContent = bIPs[i];
+    });
+  }
+
+  // Status bar
+  document.getElementById('sb-total').textContent = s.total_requests;
+  document.getElementById('sb-susp').textContent  = mls.suspicious;
+  document.getElementById('sb-anom').textContent  = mls.anomalies;
+
+  // RPS
+  const now = Date.now();
+  rpsWindow.push({ t: now, v: s.total_requests });
+  rpsWindow = rpsWindow.filter(x => now - x.t < 5000);
+  if (rpsWindow.length > 1) {
+    const dt = (rpsWindow[rpsWindow.length-1].t - rpsWindow[0].t) / 1000;
+    const dv2 = rpsWindow[rpsWindow.length-1].v - rpsWindow[0].v;
+    document.getElementById('rps').textContent = dt > 0 ? (dv2/dt).toFixed(1) : '0';
+  }
+
+  // ML status bars
+  const total = s.total_requests || 1;
+  const nPct  = Math.round(mls.normal / total * 100);
+  const sPct  = Math.round(mls.suspicious / total * 100);
+  const aPct  = Math.round(mls.anomalies / total * 100);
+  const bPct  = Math.round(s.blocked_requests / total * 100);
+  document.getElementById('ml-normal-pct').textContent = nPct + '%';
+  document.getElementById('ml-susp-pct').textContent   = sPct + '%';
+  document.getElementById('ml-anom-pct').textContent   = aPct + '%';
+  document.getElementById('ml-blk-pct').textContent    = bPct + '%';
+  document.getElementById('ml-normal-bar').style.width = nPct + '%';
+  document.getElementById('ml-susp-bar').style.width   = sPct + '%';
+  document.getElementById('ml-anom-bar').style.width   = aPct + '%';
+  document.getElementById('ml-blk-bar').style.width    = bPct + '%';
+
+  // Attack type list
+  const atkTypes = [];
+  if (s.dos_detected)          atkTypes.push({ label: 'DoS / SYN Flood', c: 'var(--red)',    v: s.dos_detected });
+  if (s.brute_force_detected)  atkTypes.push({ label: 'Brute Force',     c: 'var(--yellow)', v: s.brute_force_detected });
+  if (s.scan_detected)         atkTypes.push({ label: 'Path Scanning',   c: 'var(--purple)', v: s.scan_detected });
+  if (s.dpi_detected)          atkTypes.push({ label: 'DPI / Payload',   c: 'var(--orange)', v: s.dpi_detected });
+  document.getElementById('atk-type-list').innerHTML = atkTypes.length
+    ? atkTypes.map(a => `<div style="display:flex;justify-content:space-between;font-size:10px">
+        <span style="color:${a.c}">${a.label}</span>
+        <span style="color:${a.c};font-weight:700">${a.v}</span></div>`).join('')
+    : '<span style="color:var(--muted);font-size:10px">No attacks detected</span>';
+
+  // Alert banner
+  const banner = document.getElementById('alert-banner');
+  if (suspicious >= d.config.ALERT_THRESHOLD) {
+    banner.style.display = 'block';
+    document.getElementById('alert-count').textContent = suspicious;
+    document.getElementById('alert-types').textContent = atkTypes.length;
+  } else {
+    banner.style.display = 'none';
+  }
+
+  // Temp blocked table
+  const tempKeys = Object.keys(blocked);
+  document.getElementById('temp-count').textContent = tempKeys.length + ' IPs';
+  const tempTb = document.getElementById('temp-table');
+  tempTb.innerHTML = tempKeys.length
+    ? tempKeys.map(ip => `<tr>
+        <td style="font-family:monospace;color:var(--accent)">${ip}</td>
+        <td><span class="tag temp">${blocked[ip]}s</span></td>
+        <td><button class="ibtn unblock" onclick="unblockIP('${ip}')">Unblock</button></td>
+      </tr>`).join('')
+    : '<tr><td colspan="3" class="empty-row">No blocked IPs ✓</td></tr>';
+
+  // Blacklist table
+  const bl = d.blacklisted_ips || [];
+  document.getElementById('black-count').textContent = bl.length + ' IPs';
+  const blackTb = document.getElementById('black-table');
+  blackTb.innerHTML = bl.length
+    ? bl.map(ip => `<tr>
+        <td style="font-family:monospace;color:var(--red)">${ip}</td>
+        <td><span class="tag perm">PERMANENT</span></td>
+        <td><button class="ibtn remove" onclick="removeBlacklist('${ip}')">Remove</button></td>
+      </tr>`).join('')
+    : '<tr><td colspan="3" class="empty-row">No blacklisted IPs ✓</td></tr>';
+
+  // Config panel
+  const cfg = d.config;
+  document.getElementById('config-body').innerHTML = `
+    <div class="cfg-section">
+      <div class="cfg-title">Brute Force</div>
+      <div class="cfg-row"><span class="ck">Max failures</span><span class="cv">${cfg.BRUTE_MAX_FAILURES}</span></div>
+      <div class="cfg-row"><span class="ck">Window</span><span class="cv">${cfg.BRUTE_WINDOW_SECONDS}s</span></div>
+      <div class="cfg-row"><span class="ck">Block</span><span class="cv">${cfg.BRUTE_BLOCK_SECONDS}s</span></div>
+    </div>
+    <div class="cfg-section">
+      <div class="cfg-title">Rate Limit / DoS</div>
+      <div class="cfg-row"><span class="ck">Max requests</span><span class="cv">${cfg.RATE_MAX_REQUESTS}</span></div>
+      <div class="cfg-row"><span class="ck">Window</span><span class="cv">${cfg.RATE_WINDOW_SECONDS}s</span></div>
+      <div class="cfg-row"><span class="ck">Block</span><span class="cv">${cfg.RATE_BLOCK_SECONDS}s</span></div>
+    </div>
+    <div class="cfg-section">
+      <div class="cfg-title">Path Scan / Alerts</div>
+      <div class="cfg-row"><span class="ck">Max 404s</span><span class="cv">${cfg.SCAN_MAX_404s}</span></div>
+      <div class="cfg-row"><span class="ck">Window</span><span class="cv">${cfg.SCAN_WINDOW_SECONDS}s</span></div>
+      <div class="cfg-row"><span class="ck">Alert threshold</span><span class="cv">${cfg.ALERT_THRESHOLD} events</span></div>
+      <div class="cfg-row"><span class="ck">Log encryption</span><span class="cv">AES-256 Fernet</span></div>
+    </div>`;
+
+  // Encrypted log badge
+  document.getElementById('log-badge').textContent = feed.encrypted_log_records + ' records';
+}
+
+// ═══════════════════════════════════════════════════════
+//  RENDER PACKET FEED TABLE
+// ═══════════════════════════════════════════════════════
+function renderFeed(feed) {
+  const pkts = feed.packets || [];
+  document.getElementById('feed-count').textContent = pkts.length + ' requests';
+  const tbody = document.getElementById('feed-body');
+
+  if (pkts.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="10" class="empty-row">No requests captured yet...</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = pkts.slice(0, 80).map(p => {
+    const sc = statusClass(p.status);
+    const ml = p.suspicious
+      ? '<span class="susp-badge">SUSP</span>'
+      : '<span class="norm-badge">NORM</span>';
+    const dpiHint = p.dpi && p.dpi.length ? ` <span style="color:var(--orange);font-size:9px">[${p.dpi.join(',')}]</span>` : '';
+    return `<tr class="${p.suspicious ? 'susp' : ''}">
+      <td style="color:var(--muted)">${p.id}</td>
+      <td style="color:var(--muted)">${p.ts}</td>
+      <td style="color:var(--accent)">${p.src}</td>
+      <td style="color:var(--muted)">127.0.0.1</td>
+      <td>${protoTag(p.proto)}</td>
+      <td style="color:var(--text)">${p.method||'GET'}</td>
+      <td style="color:var(--text)" title="${p.path}">${truncate(p.path,28)}${dpiHint}</td>
+      <td class="${sc}">${p.status}</td>
+      <td style="color:var(--muted)">${fmtBytes(p.length||0)}</td>
+      <td>${ml}</td>
+    </tr>`;
+  }).join('');
+
+  // ---------- Populate Packet Metadata Table ----------
+  const metaBody = document.getElementById('meta-body');
+  metaBody.innerHTML = pkts.slice(0, 80).map(p => {
+    // Extract metadata safely
+    const tlsVer = (p.tls && p.tls.version) ? `<span style="color:var(--purple)">${p.tls.version}</span>` : '<span style="color:var(--muted)">-</span>';
+    const cipher = (p.tls && p.tls.cipher)  ? `<span style="font-size:9px">${p.tls.cipher}</span>` : '<span style="color:var(--muted)">-</span>';
+    const dns    = p.dns ? `<span style="color:var(--green)">${p.dns}</span>` : '<span style="color:var(--muted)">-</span>';
+    const ua     = p.user_agent ? `<span style="color:var(--text);font-size:9px">${truncate(p.user_agent, 45)}</span>` : '<span style="color:var(--muted)">-</span>';
+    const ml = p.suspicious
+      ? '<span class="susp-badge">SUSP</span>'
+      : '<span class="norm-badge">NORM</span>';
+
+    return `<tr class="${p.suspicious ? 'susp' : ''}">
+      <td style="color:var(--muted)">${p.id}</td>
+      <td style="color:var(--muted)">${p.ts}</td>
+      <td style="color:var(--accent)">${p.src}</td>
+      <td style="color:var(--muted)">127.0.0.1</td>
+      <td>${protoTag(p.proto)}</td>
+      <td>${tlsVer}</td>
+      <td style="font-family:monospace;white-space:nowrap">${cipher}</td>
+      <td style="font-family:monospace">${dns}</td>
+      <td title="${p.user_agent || ''}">${ua}</td>
+      <td>${ml}</td>
+    </tr>`;
+  }).join('');
+
+  if (autoScroll) {
+    const wrap = document.getElementById('feed-wrap');
+    wrap.scrollTop = 0;
+    const metaWrap = document.getElementById('meta-wrap');
+    if(metaWrap) metaWrap.scrollTop = 0;
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  UPDATE CHARTS
+// ═══════════════════════════════════════════════════════
+function updateCharts(feed) {
+  // Threat timeline
+  const tl = feed.threat_timeline || [];
+  while (tlData.datasets[0].data.length < 30) {
+    tlData.datasets[0].data.unshift(0);
+    tlData.labels.unshift('');
+  }
+  if (tl.length > 0) {
+    const last = tl[tl.length - 1];
+    tlData.datasets[0].data.push(last.v);
+    tlData.datasets[0].data.shift();
+    tlData.labels.push('');
+    tlData.labels.shift();
+  }
+  tlChart.update('none');
+
+  // Protocol mix
+  const pc = feed.proto_counts || {};
+  const labels = ['HTTP','AUTH','TLS','DNS','OTHER'];
+  pmChart.data.datasets[0].data = labels.map(l => pc[l] || 0);
+  pmChart.update('none');
+
+  // Bandwidth
+  const bw = feed.bw_samples || [];
+  if (bw.length > 0) {
+    const latest = bw[bw.length - 1];
+    document.getElementById('bw-val').textContent = fmtBytesRate(latest);
+    bwData.datasets[0].data.push(latest);
+    bwData.datasets[0].data.shift();
+    bwChart.update('none');
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  EVENT LOG (browser-side)
+// ═══════════════════════════════════════════════════════
+function addEvent(type, ip, detail) {
+  eventsLog.unshift({ t: new Date().toLocaleTimeString(), type, ip, detail });
+  if (eventsLog.length > 100) eventsLog.pop();
+  renderEventLog();
+}
+
+function renderEventLog() {
+  const el = document.getElementById('log-feed');
+  if (eventsLog.length === 0) {
+    el.innerHTML = '<div style="color:var(--muted);font-size:11px;text-align:center;padding:20px">AES-256 encrypted · Waiting for events...</div>';
+    return;
+  }
+  el.innerHTML = eventsLog.slice(0, 30).map(e => `
+    <div class="log-entry">
+      <div class="le-header">
+        <span class="le-time">${e.t}</span>
+        <span class="le-type ${e.type}">${e.type}</span>
+        <span class="le-ip">${e.ip}</span>
+      </div>
+      <div class="le-reason">${e.detail}</div>
+    </div>`).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+//  CONTROLS
+// ═══════════════════════════════════════════════════════
+function toggleMonitor() {
+  monitoring = true;
+  startPoll();
+  document.getElementById('btn-monitor').style.display = 'none';
+  document.getElementById('btn-pause').style.display   = 'flex';
+  document.getElementById('hdr-status').className = 'badge green';
+  document.getElementById('hdr-status').textContent = '● MONITORING';
+}
+function pauseMonitor() {
+  monitoring = false;
+  if (pollTimer) clearInterval(pollTimer);
+  document.getElementById('btn-pause').style.display   = 'none';
+  document.getElementById('btn-monitor').style.display = 'flex';
+  document.getElementById('hdr-status').className = 'badge yellow';
+  document.getElementById('hdr-status').textContent = '⏸ PAUSED';
+}
+function toggleAutoScroll() {
+  autoScroll = !autoScroll;
+  const btn = document.getElementById('scroll-btn');
+  btn.className = 'auto-scroll-btn' + (autoScroll ? ' on' : '');
+  btn.textContent = 'AUTO-SCROLL';
+}
+function startPoll() {
+  if (pollTimer) clearInterval(pollTimer);
+  fetchAll();
+  pollTimer = setInterval(fetchAll, 2000);
+}
+
+// ═══════════════════════════════════════════════════════
+//  ADMIN ACTIONS (existing functionality preserved)
+// ═══════════════════════════════════════════════════════
+async function unblockIP(ip) {
+  await fetch(`${API}/security/unblock/${ip}`, { method: 'POST' });
+  addEvent('UNBLOCK', ip, 'Manually unblocked by admin');
+  fetchAll();
+}
+async function removeBlacklist(ip) {
+  await fetch(`${API}/security/blacklist/${ip}`, { method: 'DELETE' });
+  addEvent('UNBLOCK', ip, 'Removed from blacklist by admin');
+  fetchAll();
+}
+async function resetStats() {
+  if (!confirm('Reset all security stats and blocks?')) return;
+  await fetch(`${API}/security/reset`, { method: 'POST' });
+  seenIPs.clear(); totalBytes = 0; rpsWindow = [];
+  eventsLog.length = 0;
+  addEvent('RESET', 'admin', 'All stats, blocks and counters reset');
+  fetchAll();
+}
+async function downloadLog() {
+  addEvent('EXPORT', 'admin', 'Downloading AES-256 encrypted log');
+  window.open(`${API}/security/log/download`, '_blank');
+}
+async function exportLog() {
+  const r = await fetch(`${API}/security/log/export`);
+  const d = await r.json();
+  addEvent('EXPORT', 'admin', `Exported ${d.records} records → ${d.path}`);
+  alert(`Exported ${d.records} records to:\n${d.path}`);
+}
+
+// ═══════════════════════════════════════════════════════
+//  BOOT
+// ═══════════════════════════════════════════════════════
+startPoll();
+document.getElementById('btn-monitor').style.display = 'none';
+document.getElementById('btn-pause').style.display   = 'flex';
+</script>
+</body>
+</html>

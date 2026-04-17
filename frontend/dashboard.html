@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Dashboard — Business Helper</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="assets/css/shared.css"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  .trend-up   { color: var(--green); }
+  .trend-down { color: var(--red); }
+  .store-bar  { height: 6px; border-radius: 3px; background: var(--surface3); overflow: hidden; margin-top: 6px; }
+  .store-bar-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--gold), var(--gold-light)); transition: width .6s ease; }
+  .cat-list-item { display: flex; align-items: center; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--border-dim); }
+  .cat-list-item:last-child { border-bottom: none; }
+  .cat-dot { width: 8px; height: 8px; border-radius: 50%; margin-right: 10px; flex-shrink: 0; }
+</style>
+</head>
+<body>
+<nav class="sidebar" id="sidebar"></nav>
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-title">
+      <h1>Dashboard</h1>
+      <p id="dateLabel">Loading current period…</p>
+    </div>
+    <div class="topbar-right">
+      <span class="badge badge-green"><span>●</span> Live Data</span>
+      <span class="badge badge-gold" id="modelBadge">ML Ready</span>
+    </div>
+  </div>
+  <div class="page-content">
+
+    <!-- KPIs -->
+    <div class="kpi-grid" id="kpiGrid">
+      <div class="kpi-card"><div class="skeleton" style="height:80px"></div></div>
+      <div class="kpi-card"><div class="skeleton" style="height:80px"></div></div>
+      <div class="kpi-card"><div class="skeleton" style="height:80px"></div></div>
+      <div class="kpi-card"><div class="skeleton" style="height:80px"></div></div>
+    </div>
+
+    <!-- Row 1: trend + donut -->
+    <div class="grid-21" style="margin-bottom:20px">
+      <div class="card">
+        <div class="card-header">
+          <div><div class="card-title">Monthly Sales Trend</div><div class="card-sub">Last 12 months across all stores</div></div>
+        </div>
+        <div class="chart-wrap" style="height:240px"><canvas id="trendChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div><div class="card-title">Category Mix</div><div class="card-sub">Revenue share this month</div></div>
+        </div>
+        <div class="chart-wrap" style="height:160px"><canvas id="donutChart"></canvas></div>
+        <div id="catList" style="margin-top:12px"></div>
+      </div>
+    </div>
+
+    <!-- Row 2: store performance -->
+    <div class="card">
+      <div class="card-header">
+        <div><div class="card-title">Store Performance</div><div class="card-sub">Sales comparison across locations</div></div>
+      </div>
+      <div id="storeGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:20px"></div>
+    </div>
+
+  </div>
+</div>
+
+<script src="assets/js/shared.js?v=2"></script>
+<script>
+  requireAuth();
+  document.getElementById('sidebar').innerHTML = buildSidebar('dashboard');
+  populateUser();
+
+  const CAT_COLORS = ['#c8a84b','#4e9eff','#3dcf8a','#e84545','#9b7fe8'];
+  let trendC, donutC;
+
+  async function loadDashboard() {
+    const d = await apiFetch('/api/dashboard');
+    if (d.error === 'no_data') {
+      window.location.href = 'upload.html';
+      return;
+    }
+
+    // Date label
+    const now = new Date();
+    document.getElementById('dateLabel').textContent =
+      now.toLocaleString('en-US', {month:'long', year:'numeric'}) + ' · Overview';
+
+    // KPIs
+    const kpis = d.kpis;
+    const kpiData = [
+      { label:'Total Sales',    value: fmtCurrency(kpis.total_sales.value, true),  change: kpis.total_sales.change,   icon: iconSales()  },
+      { label:'Units Sold',     value: fmtNum(kpis.total_units.value),             change: kpis.total_units.change,   icon: iconUnits()  },
+      { label:'Avg Order Value',value: fmtCurrency(kpis.avg_order.value),          change: kpis.avg_order.change,     icon: iconOrder()  },
+      { label:'Active Stores',  value: kpis.active_stores.value,                   change: kpis.active_stores.change, icon: iconStore()  },
+    ];
+    document.getElementById('kpiGrid').innerHTML = kpiData.map(k => `
+      <div class="kpi-card">
+        <div class="kpi-icon">${k.icon}</div>
+        <div class="kpi-label">${k.label}</div>
+        <div class="kpi-value">${k.value}</div>
+        <div class="kpi-change ${changeClass(k.change)}">
+          ${changeArrow(k.change)} ${Math.abs(k.change)}% vs last month
+        </div>
+      </div>`).join('');
+
+    // Trend chart
+    const tLabels = d.monthly_trend.map(m => m.label || `${m.month}/${m.year}`);
+    const tData   = d.monthly_trend.map(m => m.sales);
+    if (trendC) trendC.destroy();
+    trendC = new Chart(document.getElementById('trendChart'), {
+      type: 'line',
+      data: {
+        labels: tLabels,
+        datasets: [{
+          data: tData,
+          borderColor: '#c8a84b',
+          backgroundColor: ctx => {
+            const g = ctx.chart.ctx.createLinearGradient(0,0,0,240);
+            g.addColorStop(0,'rgba(200,168,75,0.25)');
+            g.addColorStop(1,'rgba(200,168,75,0)');
+            return g;
+          },
+          fill: true, tension: .45, pointRadius: 3,
+          pointBackgroundColor: '#c8a84b', borderWidth: 2,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { ...tooltipStyle() } },
+        scales: {
+          x: { ...axisStyle(), grid: { color:'rgba(255,255,255,0.04)' } },
+          y: { ...axisStyle(), grid: { color:'rgba(255,255,255,0.04)' }, ticks: { callback: v => fmtCurrency(v,true), color:'rgba(245,243,238,0.4)', font:{size:11} } }
+        }
+      }
+    });
+
+    // Donut
+    const cats  = d.category_breakdown;
+    const total = cats.reduce((s,c) => s+c.sales, 0);
+    if (donutC) donutC.destroy();
+    donutC = new Chart(document.getElementById('donutChart'), {
+      type: 'doughnut',
+      data: {
+        labels: cats.map(c => c.category),
+        datasets: [{ data: cats.map(c => c.sales), backgroundColor: CAT_COLORS, borderWidth: 0, hoverOffset: 6 }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, cutout: '68%',
+        plugins: { legend: { display: false }, tooltip: { ...tooltipStyle() } },
+      }
+    });
+    document.getElementById('catList').innerHTML = cats.map((c,i) => `
+      <div class="cat-list-item">
+        <div style="display:flex;align-items:center">
+          <div class="cat-dot" style="background:${CAT_COLORS[i]}"></div>
+          <span style="font-size:13px">${c.category}</span>
+        </div>
+        <span style="font-size:13px;color:var(--muted)">${(c.sales/total*100).toFixed(1)}%</span>
+      </div>`).join('');
+
+    // Store performance
+    const stores = d.store_performance;
+    const maxSales = Math.max(...stores.map(s=>s.sales));
+    document.getElementById('storeGrid').innerHTML = stores.map(s => `
+      <div>
+        <div style="font-size:13px;font-weight:500">${s.store}</div>
+        <div style="font-size:20px;font-family:'Syne',sans-serif;font-weight:700;margin:6px 0">${fmtCurrency(s.sales,true)}</div>
+        <div class="store-bar"><div class="store-bar-fill" style="width:${(s.sales/maxSales*100).toFixed(0)}%"></div></div>
+        <div style="font-size:12px;color:var(--muted);margin-top:6px">${fmtNum(s.units)} units</div>
+      </div>`).join('');
+  }
+
+  function tooltipStyle() {
+    return { backgroundColor:'#161b24', borderColor:'rgba(200,168,75,0.3)', borderWidth:1,
+             titleColor:'#f5f3ee', bodyColor:'rgba(245,243,238,0.7)', padding:10,
+             titleFont:{family:'Syne',size:13}, bodyFont:{family:'DM Sans',size:12} };
+  }
+  function axisStyle() {
+    return { ticks: { color:'rgba(245,243,238,0.4)', font:{size:11} }, border:{color:'rgba(255,255,255,0.06)'} };
+  }
+
+  function iconSales() { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg>`; }
+  function iconUnits() { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/></svg>`; }
+  function iconOrder() { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 01-8 0"/></svg>`; }
+  function iconStore() { return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>`; }
+
+  loadDashboard();
+</script>
+</body>
+</html>

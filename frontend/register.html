@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Business Helper — Register</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+
+<style>
+:root {
+  --ink: #0d0f14;
+  --paper: #f5f3ee;
+  --gold: #c8a84b;
+  --gold-light: #e8d49a;
+  --accent: #1a3a5c;
+  --accent2: #e84545;
+  --border: rgba(200,168,75,0.25);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:'DM Sans',sans-serif;
+  background:var(--ink);
+  color:var(--paper);
+  display:flex;align-items:center;justify-content:center;
+  height:100vh;
+}
+
+/* layout */
+.wrapper{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  width:900px;
+  border-radius:20px;
+  overflow:hidden;
+  border:1px solid var(--border);
+}
+
+/* left panel */
+.left{
+  background:linear-gradient(145deg,#111420,#0d1625);
+  padding:50px;
+}
+.left h2{
+  font-family:'Syne';
+  font-size:34px;
+  margin-bottom:10px;
+}
+.left p{
+  color:rgba(255,255,255,0.6);
+  font-size:14px;
+}
+
+/* right panel */
+.right{
+  background:#10131a;
+  padding:50px;
+}
+
+.input-group{
+  margin-bottom:18px;
+}
+.input-group label{
+  font-size:12px;
+  color:rgba(255,255,255,0.5);
+}
+.input-group input{
+  width:100%;
+  padding:12px;
+  margin-top:6px;
+  border-radius:8px;
+  border:1px solid rgba(255,255,255,0.1);
+  background:rgba(255,255,255,0.05);
+  color:white;
+  outline:none;
+}
+
+.btn{
+  width:100%;
+  padding:12px;
+  background:linear-gradient(135deg,var(--gold),#8b6914);
+  border:none;
+  border-radius:8px;
+  font-weight:700;
+  cursor:pointer;
+}
+
+.error{
+  display:none;
+  background:rgba(232,69,69,0.2);
+  padding:10px;
+  margin-bottom:15px;
+  border-radius:6px;
+}
+.error.show{display:block}
+</style>
+</head>
+
+<body>
+
+<div class="wrapper">
+
+  <!-- LEFT -->
+  <div class="left">
+    <h2>Create Account</h2>
+    <p>Start your AI-powered forecasting journey today.</p>
+  </div>
+
+  <!-- RIGHT -->
+  <div class="right">
+
+    <div id="errorMsg" class="error"></div>
+
+    <div class="input-group">
+      <label>Username</label>
+      <input type="text" id="username" placeholder="Enter username">
+    </div>
+
+    <div class="input-group">
+      <label>Password</label>
+      <input type="password" id="password" placeholder="Enter password">
+    </div>
+
+    <div class="input-group">
+      <label>Confirm Password</label>
+      <input type="password" id="confirmPassword" placeholder="Confirm password">
+    </div>
+
+    <button class="btn" onclick="doRegister()">Register →</button>
+
+    <p style="margin-top:15px;font-size:13px;">
+      Already have an account?
+      <a href="login.html" style="color:var(--gold)">Login</a>
+    </p>
+
+  </div>
+
+</div>
+
+<script>
+const API = "http://localhost:5000";
+
+async function doRegister() {
+  const btn = document.querySelector('.btn');
+
+  const username = document.getElementById("username").value.trim();
+  const password = document.getElementById("password").value;
+  const confirm  = document.getElementById("confirmPassword").value;
+
+  // hide any previous error
+  hideError();
+
+  if (!username || !password || !confirm) {
+    showError("All fields are required");
+    return;
+  }
+
+  if (password !== confirm) {
+    showError("Passwords do not match");
+    return;
+  }
+
+  btn.textContent = "Creating account…";
+  btn.disabled = true;
+
+  try {
+    const res = await fetch(`${API}/api/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password })
+    });
+
+    let data;
+    try { data = await res.json(); } catch { data = {}; }
+
+    if (res.ok && data.success) {
+      showSuccess("Account created! Redirecting to login…");
+      setTimeout(() => { window.location.href = "login.html"; }, 1500);
+      return; // ← stop here; don't re-enable button
+    } else {
+      showError(data.message || "Registration failed. Try a different username.");
+    }
+
+  } catch (e) {
+    showError("Cannot reach server. Make sure the backend is running on port 5000.");
+  }
+
+  btn.textContent = "Register →";
+  btn.disabled = false;
+}
+
+function showError(msg) {
+  const el = document.getElementById("errorMsg");
+  el.textContent = msg;
+  el.style.background = "rgba(232,69,69,0.2)";
+  el.style.color = "#ff8080";
+  el.classList.add("show");
+}
+
+function showSuccess(msg) {
+  const el = document.getElementById("errorMsg");
+  el.textContent = msg;
+  el.style.background = "rgba(61,207,138,0.15)";
+  el.style.color = "#3dcf8a";
+  el.classList.add("show");
+}
+
+function hideError() {
+  document.getElementById("errorMsg").classList.remove("show");
+}
+</script>
+
+</body>
+</html>

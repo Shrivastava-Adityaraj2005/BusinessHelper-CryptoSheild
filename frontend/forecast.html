@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Forecast — Business Helper</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="assets/css/shared.css"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  .controls-bar {
+    display:flex; gap:14px; align-items:flex-end; flex-wrap:wrap;
+    background:var(--surface2); border:1px solid var(--border-dim);
+    border-radius:var(--radius); padding:20px 24px; margin-bottom:20px;
+  }
+  .ctrl-group { display:flex; flex-direction:column; gap:5px; }
+  .ctrl-group label { font-size:10px; font-weight:500; color:var(--muted); text-transform:uppercase; letter-spacing:.07em; }
+  .btn-run {
+    background:linear-gradient(135deg,#c8a84b,#8b6914); border:none;
+    border-radius:var(--radius-sm); padding:11px 24px;
+    font-family:'Syne',sans-serif; font-weight:700; font-size:14px; color:var(--ink);
+    cursor:pointer; transition:all .2s; box-shadow:0 4px 16px rgba(200,168,75,0.3);
+    display:flex; align-items:center; gap:8px;
+  }
+  .btn-run:hover { opacity:.9; transform:translateY(-1px); }
+  .btn-run:disabled { opacity:.5; cursor:not-allowed; transform:none; }
+
+  .loading-overlay {
+    position:absolute; inset:0; background:rgba(16,19,26,0.85);
+    display:none; align-items:center; justify-content:center;
+    border-radius:var(--radius); z-index:5; flex-direction:column; gap:14px;
+    font-family:'Syne',sans-serif; font-size:14px; color:var(--gold);
+  }
+  .loading-overlay.show { display:flex; }
+  .spinner { width:32px;height:32px;border:3px solid rgba(200,168,75,0.2);border-top-color:var(--gold);border-radius:50%;animation:spin .8s linear infinite; }
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* ML Proof panel */
+  .ml-proof-panel { border-top:1px solid var(--border-dim); padding-top:24px; margin-top:24px; }
+  .ml-proof-title {
+    font-family:'Syne',sans-serif; font-weight:700; font-size:16px;
+    display:flex; align-items:center; gap:10px; margin-bottom:4px;
+  }
+  .ml-badge {
+    background:linear-gradient(135deg,var(--gold),#8b6914);
+    color:var(--ink); font-size:10px; font-weight:700;
+    padding:3px 10px; border-radius:20px; letter-spacing:.05em;
+  }
+  .proof-sub { font-size:13px; color:var(--muted); margin-bottom:20px; }
+
+  .fi-bar-wrap { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .fi-label { font-size:12px; width:130px; flex-shrink:0; color:var(--muted); }
+  .fi-bar { flex:1; height:8px; background:var(--surface3); border-radius:4px; overflow:hidden; }
+  .fi-fill { height:100%; border-radius:4px; background:linear-gradient(90deg,var(--gold),var(--gold-light)); transition:width .5s ease; }
+  .fi-val { font-size:11px; width:40px; text-align:right; color:var(--gold-light); font-family:'Syne',sans-serif; }
+
+  .split-info-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:20px; }
+  .split-box {
+    border-radius:10px; padding:14px 16px;
+    display:flex; align-items:center; gap:12px;
+  }
+  .split-box.train { background:rgba(78,158,255,0.08); border:1px solid rgba(78,158,255,0.2); }
+  .split-box.test  { background:rgba(200,168,75,0.08); border:1px solid rgba(200,168,75,0.2); }
+  .split-box .num { font-family:'Syne',sans-serif; font-weight:700; font-size:22px; }
+  .split-box.train .num { color:#4e9eff; }
+  .split-box.test  .num { color:var(--gold); }
+  .split-box .lbl { font-size:12px; color:var(--muted); }
+
+  .trend-chip { display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:3px 8px;border-radius:20px; }
+  .trend-chip.up   { background:rgba(61,207,138,0.1);color:var(--green); }
+  .trend-chip.down { background:rgba(232,69,69,0.1);color:var(--red); }
+  .forecast-table-wrap { max-height:300px; overflow-y:auto; }
+
+  .no-data-banner {
+    background:rgba(232,69,69,0.08); border:1px solid rgba(232,69,69,0.2);
+    border-radius:var(--radius); padding:32px; text-align:center;
+    margin-bottom:20px;
+  }
+  .no-data-banner h3 { font-family:'Syne',sans-serif; font-weight:700; font-size:18px; color:var(--red); margin-bottom:8px; }
+  .no-data-banner p  { font-size:13px; color:var(--muted); margin-bottom:16px; }
+</style>
+</head>
+<body>
+<nav class="sidebar" id="sidebar"></nav>
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-title">
+      <h1>Demand Forecast</h1>
+      <p id="forecastSubP">ML model trained on your uploaded data</p>
+    </div>
+    <div class="topbar-right">
+      <span class="badge badge-gold" id="modelBadge">Select model</span>
+      <span class="badge badge-green" id="dataBadge" style="display:none"></span>
+    </div>
+  </div>
+  <div class="page-content">
+
+    <!-- No-data guard -->
+    <div class="no-data-banner" id="noDataBanner" style="display:none">
+      <h3>No Data Uploaded</h3>
+      <p>Please upload your sales CSV or Excel file first before running forecasts.</p>
+      <a href="upload.html" class="btn btn-primary" style="display:inline-block;text-decoration:none">Upload Data →</a>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls-bar" id="controlsBar">
+      <div class="ctrl-group">
+        <label>Category</label>
+        <select class="select" id="selCategory" style="min-width:160px"></select>
+      </div>
+      <div class="ctrl-group">
+        <label>Store</label>
+        <select class="select" id="selStore" style="min-width:130px"></select>
+      </div>
+      <div class="ctrl-group">
+        <label>ML Model</label>
+        <select class="select" id="selModel">
+          <option value="random_forest">Random Forest</option>
+          <option value="gradient_boosting">Gradient Boosting</option>
+          <option value="linear_regression">Linear Regression</option>
+        </select>
+      </div>
+      <div class="ctrl-group">
+        <label>Forecast Horizon</label>
+        <select class="select" id="selHorizon">
+          <option value="8">8 Weeks</option>
+          <option value="12" selected>12 Weeks</option>
+          <option value="24">24 Weeks</option>
+          <option value="52">52 Weeks</option>
+        </select>
+      </div>
+      <button class="btn-run" id="btnRun" onclick="runForecast()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        Run Forecast
+      </button>
+    </div>
+
+    <!-- Forecast chart -->
+    <div class="card" style="margin-bottom:20px;position:relative">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Sales Forecast</div>
+          <div class="card-sub" id="chartSubtitle">Configure parameters above and click Run Forecast</div>
+        </div>
+        <div id="r2Badge" style="display:none" class="badge badge-gold"></div>
+      </div>
+      <div class="loading-overlay" id="chartLoader">
+        <div class="spinner"></div>
+        <span id="loaderText">Training ML model on your data…</span>
+      </div>
+      <div class="chart-wrap" style="height:300px"><canvas id="forecastChart"></canvas></div>
+    </div>
+
+    <!-- Metrics + table -->
+    <div class="grid-12" style="margin-bottom:20px">
+      <div class="card">
+        <div class="card-header"><div class="card-title">Model Metrics</div></div>
+        <div id="metricsPanel"><div style="color:var(--muted);font-size:13px;text-align:center;padding:20px 0">Run a forecast to see metrics</div></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div><div class="card-title">Forecast Table</div><div class="card-sub">Weekly predictions with confidence bounds</div></div>
+        </div>
+        <div class="forecast-table-wrap">
+          <table class="data-table">
+            <thead><tr><th>#</th><th>Date</th><th>Predicted</th><th>95% Range</th><th>Trend</th></tr></thead>
+            <tbody id="forecastBody"><tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">Run forecast to populate</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── ML PROOF PANEL ── -->
+    <div class="card" id="mlProofPanel" style="display:none">
+      <div class="ml-proof-title">
+        <span>ML Model Training Proof</span>
+        <span class="ml-badge">VERIFIED</span>
+      </div>
+      <div class="proof-sub" id="proofSub">The model was trained on your data with an 80/20 time-based split. The charts below prove the model actually learned patterns from your sales history.</div>
+
+      <!-- Train/Test split info -->
+      <div class="split-info-grid">
+        <div class="split-box train">
+          <div>
+            <div class="num" id="trainSize">—</div>
+            <div class="lbl">Training Samples (80%)</div>
+            <div style="font-size:11px;color:rgba(78,158,255,0.7);margin-top:4px">Used to fit the model</div>
+          </div>
+        </div>
+        <div class="split-box test">
+          <div>
+            <div class="num" id="testSize">—</div>
+            <div class="lbl">Test Samples (20%)</div>
+            <div style="font-size:11px;color:rgba(200,168,75,0.7);margin-top:4px">Never seen during training</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:24px">
+        <!-- Actual vs Predicted chart -->
+        <div>
+          <div style="font-size:13px;font-weight:500;margin-bottom:12px">Actual vs Predicted Sales <span style="font-size:11px;color:var(--muted)">(Train + Test)</span></div>
+          <div class="chart-wrap" style="height:220px"><canvas id="fitChart"></canvas></div>
+          <div style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.6">
+            The blue line is what the model <strong style="color:#4e9eff">predicted</strong> vs the gold line showing <strong style="color:var(--gold)">actual sales</strong>. Close alignment = good model fit.
+          </div>
+        </div>
+        <!-- Residuals chart -->
+        <div>
+          <div style="font-size:13px;font-weight:500;margin-bottom:12px">Prediction Errors (Residuals) <span style="font-size:11px;color:var(--muted)">(Test set)</span></div>
+          <div class="chart-wrap" style="height:220px"><canvas id="residualChart"></canvas></div>
+          <div style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.6">
+            Residuals = Actual − Predicted on the held-out test set. Errors clustered near zero confirm the model generalises well.
+          </div>
+        </div>
+      </div>
+
+      <!-- Feature Importance -->
+      <div>
+        <div style="font-size:13px;font-weight:500;margin-bottom:4px">Feature Importance</div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:14px">Which input features the ML model relied on most to make predictions</div>
+        <div id="featureImportanceBars"></div>
+      </div>
+
+      <!-- Features list -->
+      <div style="margin-top:20px;background:var(--surface3);border-radius:10px;padding:16px">
+        <div style="font-size:12px;font-weight:500;color:var(--muted);margin-bottom:10px;text-transform:uppercase;letter-spacing:.06em">Feature Engineering Applied</div>
+        <div id="featuresUsedList" style="display:flex;flex-wrap:wrap;gap:8px;font-size:12px"></div>
+        <div style="font-size:12px;color:var(--muted);margin-top:12px;line-height:1.7" id="modelSummary"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="assets/js/shared.js?v=2"></script>
+<script>
+  requireAuth();
+  document.getElementById('sidebar').innerHTML = buildSidebar('forecast');
+  populateUser();
+
+  let forecastChart, fitChart, residualChart;
+
+  async function init() {
+    const meta = await apiFetch('/api/meta');
+    if (!meta.has_data) {
+      document.getElementById('noDataBanner').style.display = 'block';
+      document.getElementById('controlsBar').style.opacity = '.4';
+      document.getElementById('controlsBar').style.pointerEvents = 'none';
+      return;
+    }
+    document.getElementById('dataBadge').style.display = 'inline-flex';
+    document.getElementById('dataBadge').textContent = meta.filename || 'Data loaded';
+    const sc = document.getElementById('selCategory');
+    const ss = document.getElementById('selStore');
+    meta.categories.forEach(c => sc.add(new Option(c,c)));
+    meta.stores.forEach(s => ss.add(new Option(s,s)));
+  }
+
+  async function runForecast() {
+    const btn = document.getElementById('btnRun');
+    btn.disabled = true; btn.innerHTML = '<div class="spinner" style="width:16px;height:16px;border-width:2px"></div> Computing…';
+    document.getElementById('chartLoader').classList.add('show');
+    document.getElementById('loaderText').textContent = 'Training ' + document.getElementById('selModel').options[document.getElementById('selModel').selectedIndex].text + ' on your data…';
+
+    const body = {
+      category: document.getElementById('selCategory').value,
+      store:    document.getElementById('selStore').value,
+      model:    document.getElementById('selModel').value,
+      horizon:  document.getElementById('selHorizon').value,
+    };
+
+    try {
+      const d = await apiFetch('/api/forecast', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+      });
+      if (d.error) { alert(d.message || 'Forecast error'); return; }
+      renderForecast(d, body);
+    } catch(e) {
+      alert('Cannot connect to backend. Please run: python backend/app.py');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg> Run Forecast';
+      document.getElementById('chartLoader').classList.remove('show');
+    }
+  }
+
+  function renderForecast(d, params) {
+    document.getElementById('modelBadge').textContent = d.model_used;
+    document.getElementById('chartSubtitle').textContent = `${params.category} · ${params.store} · ${d.forecast.length}-week horizon`;
+    const r2b = document.getElementById('r2Badge');
+    r2b.style.display = 'inline-flex';
+    r2b.textContent = `R² = ${d.metrics.r2}`;
+
+    // ── Main forecast chart ──
+    const histLabels = d.historical.map(h => h.date.slice(5));
+    const histData   = d.historical.map(h => h.sales);
+    const fLabels    = d.forecast.map(f => f.date.slice(5));
+    const fData      = d.forecast.map(f => f.predicted_sales);
+    const allLabels  = [...histLabels, ...fLabels];
+    const bridge     = [...new Array(histData.length-1).fill(null), histData[histData.length-1], ...fData];
+    const upperDs    = [...new Array(histData.length).fill(null), ...d.forecast.map(f=>f.upper_bound)];
+    const lowerDs    = [...new Array(histData.length).fill(null), ...d.forecast.map(f=>f.lower_bound)];
+
+    if (forecastChart) forecastChart.destroy();
+    forecastChart = new Chart(document.getElementById('forecastChart'), {
+      type:'line',
+      data:{
+        labels:allLabels,
+        datasets:[
+          {label:'Historical',data:[...histData,...new Array(fData.length).fill(null)],borderColor:'rgba(245,243,238,0.5)',backgroundColor:'transparent',tension:.35,pointRadius:2,borderWidth:1.5},
+          {label:'Forecast',  data:bridge,borderColor:'#c8a84b',backgroundColor:'transparent',tension:.35,pointRadius:3,borderWidth:2.5},
+          {label:'Upper 95%', data:upperDs,borderColor:'transparent',backgroundColor:'rgba(200,168,75,0.12)',fill:'+1',tension:.35,pointRadius:0},
+          {label:'Lower 95%', data:lowerDs,borderColor:'rgba(200,168,75,0.3)',backgroundColor:'rgba(200,168,75,0.12)',fill:false,tension:.35,pointRadius:0,borderDash:[3,3],borderWidth:1},
+        ]
+      },
+      options:{
+        responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+        plugins:{legend:{labels:{color:'rgba(245,243,238,0.6)',font:{size:12,family:'DM Sans'},boxWidth:12}},
+          tooltip:{backgroundColor:'#161b24',borderColor:'rgba(200,168,75,0.3)',borderWidth:1,titleColor:'#f5f3ee',bodyColor:'rgba(245,243,238,0.7)',padding:12,callbacks:{label:c=>` ${c.dataset.label}: ${fmtCurrency(c.parsed.y)}`}}},
+        scales:{
+          x:{ticks:{color:'rgba(245,243,238,0.4)',font:{size:10},maxRotation:45},grid:{color:'rgba(255,255,255,0.04)'},border:{color:'rgba(255,255,255,0.06)'}},
+          y:{ticks:{color:'rgba(245,243,238,0.4)',font:{size:11},callback:v=>fmtCurrency(v,true)},grid:{color:'rgba(255,255,255,0.04)'},border:{color:'rgba(255,255,255,0.06)'}}
+        }
+      }
+    });
+
+    // ── Metrics ──
+    document.getElementById('metricsPanel').innerHTML = `
+      <div class="metric-row">
+        <div class="metric-pill"><div class="val">${fmtCurrency(d.metrics.mae)}</div><div class="lbl">MAE</div></div>
+        <div class="metric-pill"><div class="val">${fmtCurrency(d.metrics.rmse)}</div><div class="lbl">RMSE</div></div>
+      </div>
+      <div class="metric-row">
+        <div class="metric-pill"><div class="val">${d.metrics.r2}</div><div class="lbl">R² Score</div></div>
+        <div class="metric-pill"><div class="val">${d.metrics.mape}%</div><div class="lbl">MAPE</div></div>
+      </div>
+      <div style="margin-top:16px;padding:12px;background:var(--surface3);border-radius:8px;font-size:12px;line-height:1.7">
+        <div style="color:var(--gold-light);font-weight:500;margin-bottom:4px">${d.model_used}</div>
+        <div style="color:var(--muted)">Trained on <strong style="color:var(--paper)">${d.train_size}</strong> samples · Tested on <strong style="color:var(--paper)">${d.test_size}</strong> unseen samples · <strong style="color:var(--paper)">${d.n_features}</strong> features</div>
+      </div>`;
+
+    // ── Forecast table ──
+    document.getElementById('forecastBody').innerHTML = d.forecast.map((f,i) => {
+      const prev = i>0 ? d.forecast[i-1].predicted_sales : d.historical[d.historical.length-1].sales;
+      const chg  = ((f.predicted_sales-prev)/prev*100).toFixed(1);
+      const up   = parseFloat(chg)>=0;
+      return `<tr>
+        <td style="color:var(--muted)">+${i+1}</td>
+        <td>${f.date}</td>
+        <td style="font-weight:600;font-family:'Syne',sans-serif">${fmtCurrency(f.predicted_sales)}</td>
+        <td style="font-size:12px;color:var(--muted)">${fmtCurrency(f.lower_bound)} – ${fmtCurrency(f.upper_bound)}</td>
+        <td><span class="trend-chip ${up?'up':'down'}">${up?'▲':'▼'} ${Math.abs(chg)}%</span></td>
+      </tr>`;
+    }).join('');
+
+    // ── ML Proof panel ──
+    renderMLProof(d);
+  }
+
+  function renderMLProof(d) {
+    document.getElementById('mlProofPanel').style.display = 'block';
+    document.getElementById('trainSize').textContent = d.train_size;
+    document.getElementById('testSize').textContent  = d.test_size;
+    document.getElementById('proofSub').textContent =
+      `${d.model_used} was trained on ${d.train_size} samples (80%) from your data and evaluated on ${d.test_size} completely unseen test samples (20%). The charts below are direct proof the ML model was built and evaluated on your actual uploaded sales data.`;
+
+    // Actual vs Predicted chart (train tail + test)
+    const proof    = d.fit_proof;
+    const trainPts = proof.train || [];
+    const testPts  = proof.test  || [];
+    const allPts   = [...trainPts, ...testPts];
+    const labels   = allPts.map(p => p.date.slice(5));
+    const actuals  = allPts.map(p => p.actual);
+    const trainPred= [...trainPts.map(p=>p.predicted), ...new Array(testPts.length).fill(null)];
+    const testPred = [...new Array(trainPts.length).fill(null), ...testPts.map(p=>p.predicted)];
+    const dividerIdx = trainPts.length;
+
+    if (fitChart) fitChart.destroy();
+    fitChart = new Chart(document.getElementById('fitChart'), {
+      type:'line',
+      data:{
+        labels,
+        datasets:[
+          {label:'Actual',    data:actuals,   borderColor:'#c8a84b',backgroundColor:'transparent',tension:.35,pointRadius:2,borderWidth:2},
+          {label:'Train Pred',data:trainPred, borderColor:'rgba(78,158,255,0.8)',backgroundColor:'transparent',tension:.35,pointRadius:0,borderWidth:1.5,borderDash:[4,2]},
+          {label:'Test Pred', data:testPred,  borderColor:'#4e9eff',backgroundColor:'rgba(78,158,255,0.08)',fill:true,tension:.35,pointRadius:3,borderWidth:2},
+        ]
+      },
+      options:{
+        responsive:true,maintainAspectRatio:false,
+        plugins:{
+          legend:{labels:{color:'rgba(245,243,238,0.6)',font:{size:11,family:'DM Sans'},boxWidth:10}},
+          tooltip:{backgroundColor:'#161b24',borderColor:'rgba(200,168,75,0.3)',borderWidth:1,titleColor:'#f5f3ee',bodyColor:'rgba(245,243,238,0.7)',callbacks:{label:c=>` ${c.dataset.label}: ${fmtCurrency(c.parsed.y)}`}},
+          annotation: dividerIdx > 0 ? {} : undefined,
+        },
+        scales:{
+          x:{ticks:{color:'rgba(245,243,238,0.4)',font:{size:9},maxRotation:45},grid:{color:'rgba(255,255,255,0.04)'},border:{color:'rgba(255,255,255,0.06)'}},
+          y:{ticks:{color:'rgba(245,243,238,0.4)',font:{size:10},callback:v=>fmtCurrency(v,true)},grid:{color:'rgba(255,255,255,0.04)'},border:{color:'rgba(255,255,255,0.06)'}}
+        }
+      }
+    });
+
+    // Residuals chart (test only)
+    const resLabels = testPts.map(p=>p.date.slice(5));
+    const residuals = testPts.map(p=>round2(p.actual-p.predicted));
+    const resColors = residuals.map(r=>r>=0?'rgba(61,207,138,0.7)':'rgba(232,69,69,0.7)');
+
+    if (residualChart) residualChart.destroy();
+    residualChart = new Chart(document.getElementById('residualChart'), {
+      type:'bar',
+      data:{
+        labels:resLabels,
+        datasets:[{
+          label:'Residual (Actual − Predicted)',
+          data:residuals,
+          backgroundColor:resColors,
+          borderRadius:3,
+        }]
+      },
+      options:{
+        responsive:true,maintainAspectRatio:false,
+        plugins:{
+          legend:{display:false},
+          tooltip:{backgroundColor:'#161b24',borderColor:'rgba(200,168,75,0.3)',borderWidth:1,titleColor:'#f5f3ee',bodyColor:'rgba(245,243,238,0.7)',callbacks:{label:c=>` Error: ${fmtCurrency(c.parsed.y)}`}},
+        },
+        scales:{
+          x:{ticks:{color:'rgba(245,243,238,0.4)',font:{size:9},maxRotation:45},grid:{display:false},border:{color:'rgba(255,255,255,0.06)'}},
+          y:{ticks:{color:'rgba(245,243,238,0.4)',font:{size:10},callback:v=>fmtCurrency(v,true)},grid:{color:'rgba(255,255,255,0.04)'},border:{color:'rgba(255,255,255,0.06)'},
+            afterDataLimits(scale){scale.max=Math.max(Math.abs(scale.max),Math.abs(scale.min));scale.min=-scale.max;}}
+        }
+      }
+    });
+
+    // Feature importance bars
+    const fi = d.feature_importance || {};
+    const fiEntries = Object.entries(fi).sort((a,b)=>b[1]-a[1]).slice(0,10);
+    const maxFI = fiEntries.length ? fiEntries[0][1] : 1;
+    const FEAT_LABELS = {
+      lag1:'Lag 1 (prev week)',lag2:'Lag 2',lag3:'Lag 3',lag7:'Lag 7 (weekly)',
+      rolling_mean3:'Rolling Mean 3',rolling_mean6:'Rolling Mean 6',rolling_std3:'Rolling Std 3',
+      month:'Month',quarter:'Quarter',week:'Week number',year:'Year',
+      month_sin:'Month Sine',month_cos:'Month Cosine',
+    };
+    document.getElementById('featureImportanceBars').innerHTML = fiEntries.map(([k,v]) => `
+      <div class="fi-bar-wrap">
+        <div class="fi-label">${FEAT_LABELS[k]||k}</div>
+        <div class="fi-bar"><div class="fi-fill" style="width:${(v/maxFI*100).toFixed(1)}%"></div></div>
+        <div class="fi-val">${(v*100).toFixed(1)}%</div>
+      </div>`).join('');
+
+    // Features used chips
+    document.getElementById('featuresUsedList').innerHTML = (d.features_used||[]).map(f =>
+      `<span style="background:var(--surface2);border:1px solid var(--border-dim);border-radius:6px;padding:4px 10px;color:var(--muted)">${FEAT_LABELS[f]||f}</span>`
+    ).join('');
+
+    document.getElementById('modelSummary').innerHTML =
+      `<strong style="color:var(--gold-light)">${d.model_used}</strong> — trained with ${d.train_size} time-ordered samples (no shuffle to prevent data leakage). ` +
+      `Test set MAE = <strong style="color:var(--paper)">${fmtCurrency(d.metrics.mae)}</strong>, ` +
+      `RMSE = <strong style="color:var(--paper)">${fmtCurrency(d.metrics.rmse)}</strong>, ` +
+      `R² = <strong style="color:var(--paper)">${d.metrics.r2}</strong> ` +
+      `(R² of 1.0 = perfect prediction, 0 = baseline mean).`;
+  }
+
+  function round2(v) { return Math.round(v*100)/100; }
+
+  init();
+</script>
+</body>
+</html>

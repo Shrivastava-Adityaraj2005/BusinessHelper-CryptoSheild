@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Upload Data — Business Helper</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="assets/css/shared.css"/>
+<style>
+  /* ── Drop zone ── */
+  .drop-zone {
+    border: 2px dashed rgba(200,168,75,0.3);
+    border-radius: 16px;
+    padding: 52px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: all .25s;
+    background: rgba(200,168,75,0.03);
+    position: relative;
+  }
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--gold);
+    background: rgba(200,168,75,0.07);
+    transform: translateY(-2px);
+  }
+  .drop-zone input[type=file] { display:none; }
+  .drop-icon {
+    width: 64px; height: 64px; margin: 0 auto 20px;
+    background: var(--gold-dim); border-radius: 16px;
+    display: grid; place-items: center; color: var(--gold);
+  }
+  .drop-icon svg { width: 32px; height: 32px; }
+  .drop-title  { font-family:'Syne',sans-serif; font-weight:700; font-size:20px; margin-bottom:8px; }
+  .drop-sub    { color:var(--muted); font-size:14px; margin-bottom:20px; }
+  .btn-browse  {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 22px; border-radius: 8px;
+    background: linear-gradient(135deg,var(--gold),#8b6914);
+    color: var(--ink); font-family:'Syne',sans-serif; font-weight:700;
+    font-size:14px; cursor:pointer; border:none;
+    box-shadow:0 4px 16px rgba(200,168,75,0.3);
+    transition: all .2s;
+  }
+  .btn-browse:hover { opacity:.9; transform:translateY(-1px); }
+  .file-types { display:flex; gap:10px; justify-content:center; margin-top:20px; flex-wrap:wrap; }
+  .ft-chip {
+    padding:4px 12px; border-radius:20px; font-size:12px;
+    background:var(--surface3); border:1px solid var(--border-dim); color:var(--muted);
+  }
+
+  /* ── Progress ── */
+  .upload-progress {
+    display:none; margin-top:20px;
+  }
+  .progress-bar-wrap {
+    height:6px; background:var(--surface3); border-radius:3px; overflow:hidden; margin-top:10px;
+  }
+  .progress-bar-fill {
+    height:100%; background:linear-gradient(90deg,var(--gold),var(--gold-light));
+    border-radius:3px; width:0; transition:width .3s ease;
+    animation: progressPulse 1.2s ease-in-out infinite;
+  }
+  @keyframes progressPulse { 0%,100%{opacity:1} 50%{opacity:.7} }
+
+  /* ── Column mapping display ── */
+  .col-map-grid {
+    display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:16px;
+  }
+  .col-chip {
+    background:var(--surface3); border:1px solid var(--border-dim);
+    border-radius:10px; padding:12px 14px;
+    display:flex; flex-direction:column; gap:4px;
+  }
+  .col-chip .role { font-size:10px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); font-weight:500; }
+  .col-chip .cname { font-size:13px; font-weight:600; color:var(--gold-light); }
+  .col-chip.detected { border-color:rgba(61,207,138,0.3); background:rgba(61,207,138,0.05); }
+  .col-chip.missing  { border-color:rgba(232,69,69,0.25); background:rgba(232,69,69,0.05); }
+  .col-chip .cname.miss { color:var(--red); font-weight:400; font-size:12px; }
+
+  /* ── Preview table ── */
+  .preview-wrap { overflow-x:auto; margin-top:16px; }
+  .preview-table { width:100%; border-collapse:collapse; font-size:12px; }
+  .preview-table th { padding:8px 12px; background:var(--surface3); font-size:10px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); text-align:left; }
+  .preview-table td { padding:9px 12px; border-bottom:1px solid rgba(255,255,255,0.03); color:var(--paper); }
+
+  /* ── Status card ── */
+  .status-card {
+    background:var(--surface2); border:1px solid var(--border-dim);
+    border-radius:var(--radius); padding:24px;
+    display:flex; align-items:center; justify-content:space-between; gap:16px;
+  }
+  .status-card.has-data { border-color:rgba(61,207,138,0.3); background:rgba(61,207,138,0.05); }
+  .status-icon { width:48px; height:48px; border-radius:12px; display:grid; place-items:center; flex-shrink:0; }
+  .status-icon.ok  { background:rgba(61,207,138,0.15); color:var(--green); }
+  .status-icon.err { background:rgba(232,69,69,0.15); color:var(--red); }
+  .status-icon svg { width:24px; height:24px; }
+
+  /* ── Error box ── */
+  .err-box {
+    background:rgba(232,69,69,0.1); border:1px solid rgba(232,69,69,0.25);
+    border-radius:10px; padding:14px 18px; margin-top:16px;
+    font-size:13px; color:#ff7070; display:none;
+  }
+  .err-box.show { display:block; animation:shake .3s ease; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
+
+  /* ── Sample download ── */
+  .sample-section {
+    background:var(--surface2); border:1px solid var(--border-dim);
+    border-radius:var(--radius); padding:24px; margin-top:20px;
+  }
+  .sample-header { font-family:'Syne',sans-serif; font-weight:600; font-size:15px; margin-bottom:8px; }
+  .sample-sub    { font-size:13px; color:var(--muted); margin-bottom:16px; }
+  .sample-cols   { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
+  .col-badge { padding:4px 12px; border-radius:20px; font-size:12px; background:var(--gold-dim); color:var(--gold-light); border:1px solid var(--border); }
+  .btn-dl {
+    padding:9px 18px; border-radius:8px; border:1px solid var(--border);
+    background:transparent; color:var(--paper); font-family:'DM Sans',sans-serif;
+    font-size:13px; cursor:pointer; transition:all .2s;
+    display:inline-flex; align-items:center; gap:8px;
+  }
+  .btn-dl:hover { background:var(--gold-dim); border-color:var(--gold); color:var(--gold-light); }
+
+  .proceed-btn {
+    width:100%; padding:14px;
+    background:linear-gradient(135deg,var(--gold),#8b6914);
+    border:none; border-radius:var(--radius-sm);
+    font-family:'Syne',sans-serif; font-weight:700; font-size:15px;
+    color:var(--ink); cursor:pointer;
+    box-shadow:0 4px 20px rgba(200,168,75,0.35);
+    transition:all .2s; margin-top:20px; display:none;
+  }
+  .proceed-btn.show { display:block; }
+  .proceed-btn:hover { opacity:.9; transform:translateY(-1px); }
+</style>
+</head>
+<body>
+<nav class="sidebar" id="sidebar"></nav>
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-title">
+      <h1>Upload Sales Data</h1>
+      <p>Upload your CSV or Excel file — the ML model will train on your actual data</p>
+    </div>
+    <div class="topbar-right">
+      <span class="badge badge-gold" id="uploadBadge">No data loaded</span>
+    </div>
+  </div>
+  <div class="page-content">
+
+    <div class="grid-21">
+      <!-- Left: upload + result -->
+      <div>
+        <!-- Current status (if data already loaded) -->
+        <div id="currentDataCard" style="display:none;margin-bottom:20px">
+          <div class="status-card has-data">
+            <div class="status-icon ok">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>
+            <div style="flex:1">
+              <div style="font-family:'Syne',sans-serif;font-weight:600;font-size:15px" id="loadedFileName">—</div>
+              <div style="font-size:13px;color:var(--muted);margin-top:3px" id="loadedFileMeta">—</div>
+            </div>
+            <button class="btn btn-outline" style="font-size:12px" onclick="clearData()">Replace File</button>
+          </div>
+        </div>
+
+        <!-- Drop zone -->
+        <div class="drop-zone" id="dropZone"
+             ondragover="handleDrag(event,true)" ondragleave="handleDrag(event,false)" ondrop="handleDrop(event)">
+          <input type="file" id="fileInput" name="file" accept=".csv,.xlsx,.xls"
+            style="display:none"
+            onchange="handleFileSelect(event)">
+          <div class="drop-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+          </div>
+          <div class="drop-title">Drop your file here</div>
+          <div class="drop-sub">or click to browse your computer</div>
+          <button class="btn-browse" onclick="event.stopPropagation();document.getElementById('fileInput').click()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            Browse File
+          </button>
+          <div class="file-types">
+            <span class="ft-chip">CSV</span>
+            <span class="ft-chip">XLSX</span>
+            <span class="ft-chip">XLS</span>
+          </div>
+        </div>
+
+        <!-- Upload progress -->
+        <div class="upload-progress" id="uploadProgress">
+          <div style="font-size:13px;color:var(--muted)">Uploading and processing…</div>
+          <div class="progress-bar-wrap"><div class="progress-bar-fill" id="progressFill"></div></div>
+        </div>
+
+        <!-- Error -->
+        <div class="err-box" id="errBox"></div>
+
+        <!-- Success result -->
+        <div id="successResult" style="display:none;margin-top:20px">
+          <div class="card" style="border-color:rgba(61,207,138,0.25)">
+            <div class="card-header">
+              <div>
+                <div class="card-title" style="color:var(--green)">✓ File Processed Successfully</div>
+                <div class="card-sub" id="successMeta">—</div>
+              </div>
+            </div>
+            <!-- Column mapping -->
+            <div style="font-size:12px;font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px">Detected Column Mapping</div>
+            <div class="col-map-grid" id="colMapGrid"></div>
+            <!-- Preview -->
+            <div style="margin-top:20px;font-size:12px;font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:.07em">Data Preview (first 5 rows)</div>
+            <div class="preview-wrap">
+              <table class="preview-table">
+                <thead id="previewHead"></thead>
+                <tbody id="previewBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <button class="proceed-btn show" onclick="window.location.href='dashboard.html'">
+            Go to Dashboard →
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: guide + sample -->
+      <div>
+        <!-- Format guide -->
+        <div class="card" style="margin-bottom:20px">
+          <div class="card-header"><div class="card-title">File Format Guide</div></div>
+          <div style="font-size:13px;color:var(--muted);line-height:1.8">
+            Your file should contain at minimum a <strong style="color:var(--paper)">date column</strong> and a <strong style="color:var(--paper)">sales/revenue column</strong>. Additional columns like Category, Store, and Units will be auto-detected and used by the ML model as additional features.
+          </div>
+          <div style="margin-top:16px;display:flex;flex-direction:column;gap:10px">
+            <div style="display:flex;align-items:flex-start;gap:10px;font-size:13px">
+              <span style="color:var(--green);margin-top:1px">✓</span>
+              <div><strong style="color:var(--paper)">Date</strong><br/><span style="color:var(--muted)">Date, Order Date, Week, Month, Period…</span></div>
+            </div>
+            <div style="display:flex;align-items:flex-start;gap:10px;font-size:13px">
+              <span style="color:var(--green);margin-top:1px">✓</span>
+              <div><strong style="color:var(--paper)">Sales / Revenue</strong><br/><span style="color:var(--muted)">Sales, Revenue, Amount, Total, Value…</span></div>
+            </div>
+            <div style="display:flex;align-items:flex-start;gap:10px;font-size:13px">
+              <span style="color:var(--gold);margin-top:1px">○</span>
+              <div><strong style="color:var(--paper)">Category</strong> (optional)<br/><span style="color:var(--muted)">Product, Category, Item, Brand, Type…</span></div>
+            </div>
+            <div style="display:flex;align-items:flex-start;gap:10px;font-size:13px">
+              <span style="color:var(--gold);margin-top:1px">○</span>
+              <div><strong style="color:var(--paper)">Store / Location</strong> (optional)<br/><span style="color:var(--muted)">Store, Branch, Region, Channel…</span></div>
+            </div>
+            <div style="display:flex;align-items:flex-start;gap:10px;font-size:13px">
+              <span style="color:var(--gold);margin-top:1px">○</span>
+              <div><strong style="color:var(--paper)">Units</strong> (optional)<br/><span style="color:var(--muted)">Units, Qty, Quantity, Count…</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ML info card -->
+        <div class="card" style="margin-bottom:20px">
+          <div class="card-header"><div class="card-title">How the ML Works</div></div>
+          <div style="font-size:13px;color:var(--muted);line-height:1.8">
+            Once your file is uploaded, the ML pipeline will:
+          </div>
+          <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px;font-size:13px">
+            <div style="display:flex;gap:10px;align-items:flex-start">
+              <span style="background:var(--gold-dim);color:var(--gold);padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;flex-shrink:0;margin-top:2px">1</span>
+              <span>Engineer lag features (Lag-1, Lag-2, Lag-3, Lag-7) from your sales history</span>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-start">
+              <span style="background:var(--gold-dim);color:var(--gold);padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;flex-shrink:0;margin-top:2px">2</span>
+              <span>Add rolling averages (3-period, 6-period) and seasonal sine/cosine encodings</span>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-start">
+              <span style="background:var(--gold-dim);color:var(--gold);padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;flex-shrink:0;margin-top:2px">3</span>
+              <span>Split data 80/20 (time-based, no shuffle) to prevent data leakage</span>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-start">
+              <span style="background:var(--gold-dim);color:var(--gold);padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;flex-shrink:0;margin-top:2px">4</span>
+              <span>Train your chosen model (Random Forest / Gradient Boosting / Linear Regression)</span>
+            </div>
+            <div style="display:flex;gap:10px;align-items:flex-start">
+              <span style="background:var(--gold-dim);color:var(--gold);padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;flex-shrink:0;margin-top:2px">5</span>
+              <span>Evaluate on held-out test set and show MAE, RMSE, R², MAPE metrics</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sample download -->
+        <div class="sample-section">
+          <div class="sample-header">Don't have a file? Download a sample</div>
+          <div class="sample-sub">A ready-to-use sample CSV with the correct format</div>
+          <div class="sample-cols">
+            <span class="col-badge">Date</span>
+            <span class="col-badge">Category</span>
+            <span class="col-badge">Store</span>
+            <span class="col-badge">Sales</span>
+            <span class="col-badge">Units</span>
+          </div>
+          <button class="btn-dl" onclick="downloadSample()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Download sample_sales.csv
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<script src="assets/js/shared.js?v=2"></script>
+<script>
+  window.onload = async () => {
+    // 1. Check local token first
+    const token = localStorage.getItem('bh_token');
+    if (!token) {
+      window.location.href = 'login.html';
+      return;
+    }
+
+    // 2. Validate with server (ignore network failure silently so user isn't kicked out)
+    try {
+      const r = await fetch(`${API}/api/me`, { credentials: 'include' });
+      if (r.ok) {
+        const d = await r.json();
+        if (!d.loggedIn) {
+          localStorage.removeItem('bh_token');
+          window.location.href = 'login.html';
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn("Backend unreachable, proceeding with local token");
+    }
+
+    // 3. Check if already uploaded
+    checkExistingData();
+  };
+
+  document.addEventListener("DOMContentLoaded", function () {
+    document.getElementById('dropZone').addEventListener('click', () => {
+      document.getElementById('fileInput').click();
+    });
+    document.getElementById('sidebar').innerHTML = buildSidebar('upload');
+    populateUser();
+  });
+
+  async function checkExistingData() {
+    try {
+      const d = await apiFetch('/api/upload/status');
+      if (d && d.has_data && d.meta) {
+        showExistingDataCard(d.meta);
+      }
+    } catch(e) {}
+  }
+
+  function showExistingDataCard(meta) {
+    document.getElementById('loadedFileName').textContent = meta.filename || 'Uploaded file';
+    document.getElementById('loadedFileMeta').textContent =
+      `${(meta.rows||0).toLocaleString()} records · ${meta.date_range?.start||''} → ${meta.date_range?.end||''}`;
+    document.getElementById('currentDataCard').style.display = 'block';
+    document.getElementById('uploadBadge').textContent = `${meta.filename}`;
+  }
+
+  window.handleDrag=function(e, over) {
+    e.preventDefault();
+    document.getElementById('dropZone').classList.toggle('drag-over', over);
+  }
+
+  window.handleDrop=function(e) {
+    e.preventDefault();
+    document.getElementById('dropZone').classList.remove('drag-over');
+    const files = e.dataTransfer.files;
+    if (files.length) processFile(files[0]);
+  }
+
+  window.handleFileSelect=function(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    processFile(file);
+    event.target.value = "";
+  }
+
+  async function processFile(file) {
+    const formData = new FormData();
+    formData.append("file", file);
+    
+    // UI feedback
+    document.getElementById('uploadProgress').style.display = 'block';
+    hideError();
+
+    // Get user from local storage
+    const bh_user = JSON.parse(localStorage.getItem('bh_user') || '{}');
+    const u = bh_user.name || 'demo_user';
+
+    try {
+      const res = await fetch(`${API}/api/upload?u=${encodeURIComponent(u)}`, {
+        method: "POST",
+        body: formData,
+        credentials: "include" // will try to pass cookie if possible
+      });
+
+      let data;
+      try { data = await res.json(); } catch { data = {}; }
+
+      document.getElementById('uploadProgress').style.display = 'none';
+
+      if (!res.ok || !data.success) {
+        showError(data.message || "Upload failed. Please check the file format.");
+        return;
+      }
+      
+      renderSuccess(data);
+    } catch (err) {
+      document.getElementById('uploadProgress').style.display = 'none';
+      showError("Cannot reach server. Make sure the backend is running on port 5000.");
+    }
+  }
+
+  function renderSuccess(data) {
+    const meta = data.meta;
+    document.getElementById('successMeta').textContent =
+      `${(meta.rows||0).toLocaleString()} records · Date range: ${meta.date_range?.start} → ${meta.date_range?.end} · ${meta.categories?.length||1} categories · ${meta.stores?.length||1} stores`;
+
+    // Column mapping
+    const cm = data.column_mapping;
+    const roles = [
+      {role:'Date', key:'date'}, {role:'Sales', key:'sales'},
+      {role:'Category', key:'category'}, {role:'Store', key:'store'}, {role:'Units', key:'units'}
+    ];
+    document.getElementById('colMapGrid').innerHTML = roles.map(r => {
+      const val = cm[r.key];
+      return `<div class="col-chip ${val?'detected':'missing'}">
+        <span class="role">${r.role}</span>
+        <span class="cname ${val?'':'miss'}">${val || (r.key==='date'||r.key==='sales'?'❌ Not Found':'Not detected')}</span>
+      </div>`;
+    }).join('');
+
+    // Preview table
+    const preview = data.preview;
+    if (preview && preview.length) {
+      const keys = Object.keys(preview[0]);
+      document.getElementById('previewHead').innerHTML = `<tr>${keys.map(k=>`<th>${k}</th>`).join('')}</tr>`;
+      document.getElementById('previewBody').innerHTML = preview.map(row =>
+        `<tr>${keys.map(k=>`<td>${row[k]??''}</td>`).join('')}</tr>`
+      ).join('');
+    }
+
+    document.getElementById('successResult').style.display = 'block';
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('errBox');
+    el.textContent = '⚠ ' + msg;
+    el.classList.add('show');
+  }
+  function hideError() { document.getElementById('errBox').classList.remove('show'); }
+
+  async function clearData() {
+    await apiFetch('/api/upload/clear', {method:'POST'});
+    document.getElementById('currentDataCard').style.display = 'none';
+    document.getElementById('successResult').style.display = 'none';
+    document.getElementById('uploadBadge').textContent = 'No data loaded';
+    document.getElementById('fileInput').value = '';
+  }
+
+  function downloadSample() {
+    // Generate sample CSV content
+    const rows = [
+      ['Date','Category','Store','Sales','Units'],
+      ['2023-01-07','Electronics','Store A',5200.50,48],
+      ['2023-01-07','Clothing','Store A',3100.00,62],
+      ['2023-01-07','Electronics','Store B',4800.75,44],
+      ['2023-01-14','Electronics','Store A',5450.00,51],
+      ['2023-01-14','Clothing','Store B',2980.25,60],
+      ['2023-01-21','Electronics','Store A',4900.00,45],
+      ['2023-01-21','Food & Beverage','Store A',4200.00,210],
+      ['2023-01-28','Electronics','Store B',5100.50,47],
+      ['2023-02-04','Clothing','Store A',3300.00,66],
+      ['2023-02-04','Electronics','Store A',5600.00,52],
+      ['2023-02-11','Food & Beverage','Store B',4500.00,225],
+      ['2023-02-18','Electronics','Store A',5250.00,49],
+      ['2023-02-25','Clothing','Store B',3050.00,61],
+      ['2023-03-04','Electronics','Store A',5800.00,54],
+      ['2023-03-11','Electronics','Store B',5100.00,47],
+      ['2023-03-18','Clothing','Store A',3400.00,68],
+      ['2023-03-25','Food & Beverage','Store A',4800.00,240],
+      ['2023-04-01','Electronics','Store A',6000.00,56],
+      ['2023-04-08','Clothing','Store B',3200.00,64],
+      ['2023-04-15','Electronics','Store B',5300.00,49],
+    ];
+    const csv = rows.map(r => r.join(',')).join('\n');
+    const blob = new Blob([csv], {type:'text/csv'});
+    const a    = document.createElement('a');
+    a.href     = URL.createObjectURL(blob);
+    a.download = 'sample_sales.csv';
+    a.click();
+  }
+
+  checkExistingData();
+</script>
+</body>
+</html>

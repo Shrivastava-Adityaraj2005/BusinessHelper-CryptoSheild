@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Business Helper — Login</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --ink: #0d0f14;
+    --paper: #f5f3ee;
+    --gold: #c8a84b;
+    --gold-light: #e8d49a;
+    --accent: #1a3a5c;
+    --accent2: #e84545;
+    --glass: rgba(255,255,255,0.07);
+    --border: rgba(200,168,75,0.25);
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--ink);
+    color: var(--paper);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* ── Animated background grid ── */
+  .bg-grid {
+    position: fixed; inset: 0; z-index: 0;
+    background-image:
+      linear-gradient(rgba(200,168,75,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(200,168,75,0.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+    animation: gridDrift 30s linear infinite;
+  }
+  @keyframes gridDrift { to { background-position: 48px 48px; } }
+
+  .bg-orb {
+    position: fixed; border-radius: 50%; filter: blur(100px); z-index: 0; pointer-events: none;
+  }
+  .orb1 { width: 600px; height: 600px; background: radial-gradient(circle, rgba(200,168,75,0.12), transparent 70%); top: -200px; right: -100px; animation: orbFloat1 12s ease-in-out infinite; }
+  .orb2 { width: 500px; height: 500px; background: radial-gradient(circle, rgba(26,58,92,0.25), transparent 70%); bottom: -150px; left: -100px; animation: orbFloat2 15s ease-in-out infinite; }
+  @keyframes orbFloat1 { 0%,100%{transform:translate(0,0)} 50%{transform:translate(-40px,30px)} }
+  @keyframes orbFloat2 { 0%,100%{transform:translate(0,0)} 50%{transform:translate(30px,-40px)} }
+
+  /* ── Card ── */
+  .login-wrapper {
+    position: relative; z-index: 10;
+    display: grid; grid-template-columns: 1fr 1fr;
+    width: min(900px, 95vw); min-height: 540px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    overflow: hidden;
+    box-shadow: 0 40px 120px rgba(0,0,0,0.6), 0 0 0 1px rgba(200,168,75,0.1);
+    animation: cardIn 0.7s cubic-bezier(.22,.68,0,1.2) both;
+  }
+  @keyframes cardIn { from { opacity:0; transform:translateY(30px) scale(0.97); } }
+
+  /* Left panel */
+  .brand-panel {
+    background: linear-gradient(145deg, #111420 0%, #0d1625 60%, #1a0a0a 100%);
+    padding: 52px 48px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    position: relative; overflow: hidden;
+  }
+  .brand-panel::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: repeating-linear-gradient(45deg, transparent, transparent 30px, rgba(200,168,75,0.02) 30px, rgba(200,168,75,0.02) 31px);
+  }
+  .brand-logo {
+    display: flex; align-items: center; gap: 14px; position: relative; z-index:1;
+  }
+  .logo-mark {
+    width: 48px; height: 48px;
+    background: linear-gradient(135deg, var(--gold), #8b6914);
+    border-radius: 12px;
+    display: grid; place-items: center;
+    font-family: 'Syne', sans-serif; font-weight: 800; font-size: 22px;
+    color: var(--ink);
+  }
+  .brand-name { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 18px; }
+  .brand-name span { color: var(--gold); }
+
+  .brand-hero { position: relative; z-index: 1; }
+  .brand-hero h2 {
+    font-family: 'Syne', sans-serif; font-weight: 800; font-size: 36px;
+    line-height: 1.15; letter-spacing: -1px;
+    background: linear-gradient(135deg, #fff 30%, var(--gold-light));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .brand-hero p { margin-top: 16px; font-size: 14px; color: rgba(245,243,238,0.5); line-height: 1.7; }
+
+  .brand-stats {
+    display: flex; gap: 28px; position: relative; z-index: 1;
+  }
+  .stat-item { display: flex; flex-direction: column; gap: 2px; }
+  .stat-num { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 22px; color: var(--gold); }
+  .stat-lbl { font-size: 11px; color: rgba(245,243,238,0.4); text-transform: uppercase; letter-spacing: .08em; }
+
+  /* Right panel — form */
+  .form-panel {
+    background: #10131a;
+    padding: 52px 48px;
+    display: flex; flex-direction: column; justify-content: center; gap: 32px;
+  }
+  .form-header h1 { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 26px; }
+  .form-header p  { margin-top: 6px; font-size: 14px; color: rgba(245,243,238,0.45); }
+
+  .input-group { display: flex; flex-direction: column; gap: 8px; }
+  .input-group label { font-size: 12px; font-weight: 500; color: rgba(245,243,238,0.55); text-transform: uppercase; letter-spacing: .07em; }
+  .input-wrap { position: relative; }
+  .input-wrap svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); opacity: .4; width: 16px; height: 16px; }
+  .input-wrap input {
+    width: 100%; padding: 13px 14px 13px 42px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px;
+    color: var(--paper);
+    font-family: 'DM Sans', sans-serif; font-size: 15px;
+    outline: none; transition: border-color .25s, background .25s;
+  }
+  .input-wrap input:focus { border-color: var(--gold); background: rgba(200,168,75,0.06); }
+  .input-wrap input::placeholder { color: rgba(245,243,238,0.2); }
+
+  .btn-login {
+    width: 100%; padding: 14px;
+    background: linear-gradient(135deg, var(--gold), #8b6914);
+    border: none; border-radius: 10px;
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 15px;
+    color: var(--ink); cursor: pointer;
+    transition: opacity .2s, transform .15s, box-shadow .2s;
+    box-shadow: 0 4px 20px rgba(200,168,75,0.35);
+  }
+  .btn-login:hover { opacity: .92; transform: translateY(-1px); box-shadow: 0 8px 28px rgba(200,168,75,0.45); }
+  .btn-login:active { transform: translateY(0); }
+
+  .hint-box {
+    background: rgba(200,168,75,0.07); border: 1px solid rgba(200,168,75,0.15);
+    border-radius: 10px; padding: 14px 16px; font-size: 13px;
+    color: rgba(245,243,238,0.55); line-height: 1.6;
+  }
+  .hint-box strong { color: var(--gold); }
+
+  .error-msg {
+    background: rgba(232,69,69,0.12); border: 1px solid rgba(232,69,69,0.25);
+    border-radius: 8px; padding: 12px 14px; font-size: 13px;
+    color: #ff7070; display: none;
+  }
+  .error-msg.show { display: block; animation: shake .3s ease; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="bg-orb orb1"></div>
+<div class="bg-orb orb2"></div>
+
+<div class="login-wrapper">
+  <!-- Brand panel -->
+  <div class="brand-panel">
+    <div class="brand-logo">
+      <div class="logo-mark">B</div>
+      <div class="brand-name">Business<span>Helper</span></div>
+    </div>
+    <div class="brand-hero">
+      <h2>Predict.<br/>Plan.<br/>Prosper.</h2>
+      <p>AI-powered demand and sales forecasting for modern retail. Turn historical data into actionable insights.</p>
+    </div>
+    <div class="brand-stats">
+      <div class="stat-item"><span class="stat-num">98%</span><span class="stat-lbl">Accuracy</span></div>
+      <div class="stat-item"><span class="stat-num">3 ML</span><span class="stat-lbl">Models</span></div>
+      <div class="stat-item"><span class="stat-num">Real</span><span class="stat-lbl">Insights</span></div>
+    </div>
+  </div>
+
+  <!-- Form panel -->
+  <div class="form-panel">
+    <div class="form-header">
+      <h1>Welcome back</h1>
+      <p>Sign in to access your forecasting dashboard</p>
+    </div>
+
+    <div id="errorMsg" class="error-msg">Invalid username or password. Please try again.</div>
+
+    <div style="display:flex;flex-direction:column;gap:20px;">
+      <div class="input-group">
+        <label>Username</label>
+        <div class="input-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 10-16 0"/></svg>
+          <input type="text" id="username" placeholder="admin or demo" autocomplete="username"/>
+        </div>
+      </div>
+      <div class="input-group">
+        <label>Password</label>
+        <div class="input-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+          <input type="password" id="password" placeholder="Enter your password" autocomplete="current-password"/>
+        </div>
+      </div>
+      <button class="btn-login" onclick="doLogin()">Sign In →</button>
+      <p style="font-size:13px; color:rgba(245,243,238,0.5); text-align:center;">
+      Don't have an account?
+      <a href="register.html" style="color:var(--gold); text-decoration:none;">Create one</a>
+      </p>
+    </div>
+
+    <div class="hint-box">
+      <strong>New here?</strong><br/>
+      Create an account to start using the platform.
+    </div>
+  </div>
+</div>
+
+<script>
+  const API = 'http://localhost:5000';
+
+  async function doLogin() {
+    const btn = document.querySelector('.btn-login');
+    const u   = document.getElementById('username').value.trim();
+    const p   = document.getElementById('password').value;
+
+    if (!u || !p) {
+      const em = document.getElementById('errorMsg');
+      em.textContent = 'Please enter username and password.';
+      em.classList.add('show');
+      return;
+    }
+
+    btn.textContent = 'Signing in…';
+    btn.disabled = true;
+    document.getElementById('errorMsg').classList.remove('show');
+
+    try {
+      const r = await fetch(`${API}/api/login`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: u, password: p })
+      });
+
+      const d = await r.json();
+
+      if (d.success) {
+        // Persist auth in localStorage so upload.html can check without needing cookies
+        localStorage.setItem('bh_user', JSON.stringify({ name: u, role: 'User' }));
+        localStorage.setItem('bh_token', '1');
+        window.location.href = 'upload.html';
+        return;
+      } else {
+        const em = document.getElementById('errorMsg');
+        em.textContent = d.message || 'Invalid username or password.';
+        em.classList.add('show');
+      }
+
+    } catch(e) {
+      const em = document.getElementById('errorMsg');
+      em.textContent = 'Cannot connect to server. Make sure backend is running on port 5000.';
+      em.classList.add('show');
+    }
+
+    btn.textContent = 'Sign In →';
+    btn.disabled = false;
+  }
+
+  document.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+</script>
+</body>
+</html>

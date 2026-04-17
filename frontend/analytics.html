@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Analytics — Business Helper</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="assets/css/shared.css"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  .year-tabs { display: flex; gap: 8px; }
+  .year-tab {
+    padding: 7px 16px; border-radius: 20px; font-size: 13px; font-weight: 500;
+    cursor: pointer; border: 1px solid var(--border-dim); color: var(--muted);
+    background: transparent; transition: all .2s;
+  }
+  .year-tab:hover { border-color: var(--border); color: var(--paper); }
+  .year-tab.active { background: var(--gold-dim); border-color: var(--border); color: var(--gold-light); }
+
+  /* Heatmap */
+  .heatmap-grid { display: grid; grid-template-columns: 110px repeat(12, 1fr); gap: 3px; }
+  .hm-header { font-size: 10px; color: var(--muted); text-align: center; padding: 4px 0; }
+  .hm-row-label { font-size: 11px; color: var(--muted); display: flex; align-items: center; padding-right: 8px; }
+  .hm-cell {
+    height: 32px; border-radius: 4px; transition: transform .15s;
+    cursor: default; position: relative;
+  }
+  .hm-cell:hover { transform: scale(1.08); z-index: 2; }
+  .hm-cell:hover::after {
+    content: attr(data-tip);
+    position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%);
+    background: #161b24; border: 1px solid var(--border); border-radius: 6px;
+    padding: 4px 8px; font-size: 11px; color: var(--paper); white-space: nowrap;
+    z-index: 10;
+  }
+
+  .promo-bar { display: flex; gap: 16px; margin-top: 12px; }
+  .promo-row {
+    flex: 1; background: var(--surface3); border-radius: 8px; padding: 16px;
+  }
+  .promo-row .label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .promo-row .val { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 22px; }
+  .promo-row .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+</style>
+</head>
+<body>
+<nav class="sidebar" id="sidebar"></nav>
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-title">
+      <h1>Analytics</h1>
+      <p>Deep-dive into patterns, seasonality, and promotion effects</p>
+    </div>
+    <div class="topbar-right">
+      <div class="year-tabs" id="yearTabs"></div>
+    </div>
+  </div>
+  <div class="page-content">
+
+    <!-- Row 1: Yearly comparison + Top weeks -->
+    <div class="grid-21" style="margin-bottom:20px">
+      <div class="card">
+        <div class="card-header">
+          <div><div class="card-title">Year-over-Year Sales</div><div class="card-sub">Annual revenue comparison</div></div>
+        </div>
+        <div class="chart-wrap" style="height:220px"><canvas id="yearChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div><div class="card-title">Top Sales Weeks</div><div class="card-sub">Highest performing weeks</div></div>
+        </div>
+        <div id="topWeeksList" style="max-height:220px;overflow-y:auto"></div>
+      </div>
+    </div>
+
+    <!-- Heatmap -->
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-header">
+        <div><div class="card-title">Sales Heatmap</div><div class="card-sub">Category × Month intensity</div></div>
+        <div id="heatmapLegend" style="display:flex;gap:4px;align-items:center;font-size:11px;color:var(--muted)"></div>
+      </div>
+      <div id="heatmapContainer"></div>
+    </div>
+
+    <!-- Row 3: Promotion effect + monthly by category -->
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <div><div class="card-title">Promotion Effect</div><div class="card-sub">Average sales: promo vs standard</div></div>
+        </div>
+        <div class="chart-wrap" style="height:200px"><canvas id="promoChart"></canvas></div>
+        <div class="promo-bar" id="promoStats"></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div><div class="card-title">Monthly Sales by Category</div><div class="card-sub">Stacked area breakdown</div></div>
+        </div>
+        <div class="chart-wrap" style="height:260px"><canvas id="stackedChart"></canvas></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="assets/js/shared.js?v=2"></script>
+<script>
+  requireAuth();
+  document.getElementById('sidebar').innerHTML = buildSidebar('analytics');
+  populateUser();
+
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const CATS   = ['Electronics','Clothing','Food & Beverage','Home & Garden','Sports'];
+  const COLORS = ['#c8a84b','#4e9eff','#3dcf8a','#e84545','#9b7fe8'];
+  let yearC, promoC, stackedC, currentYear;
+
+  async function loadAnalytics(year) {
+    currentYear = year;
+    const d = await apiFetch(`/api/analytics?year=${year}`);
+
+    // Year comparison
+    const yLabels = d.yearly_comparison.map(y => y.year);
+    const yData   = d.yearly_comparison.map(y => y.sales);
+    if (yearC) yearC.destroy();
+    yearC = new Chart(document.getElementById('yearChart'), {
+      type: 'bar',
+      data: {
+        labels: yLabels,
+        datasets: [{
+          data: yData,
+          backgroundColor: yLabels.map(y => y == year ? '#c8a84b' : 'rgba(200,168,75,0.25)'),
+          borderRadius: 6, borderSkipped: false,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend:{display:false}, tooltip:{ backgroundColor:'#161b24', borderColor:'rgba(200,168,75,0.3)', borderWidth:1, titleColor:'#f5f3ee', bodyColor:'rgba(245,243,238,0.7)', callbacks:{label:ctx=>` ${fmtCurrency(ctx.parsed.y,true)}`} } },
+        scales: {
+          x: { ticks:{color:'rgba(245,243,238,0.4)',font:{size:11}}, grid:{display:false}, border:{color:'rgba(255,255,255,0.06)'} },
+          y: { ticks:{color:'rgba(245,243,238,0.4)',font:{size:11},callback:v=>fmtCurrency(v,true)}, grid:{color:'rgba(255,255,255,0.04)'}, border:{color:'rgba(255,255,255,0.06)'} }
+        }
+      }
+    });
+
+    // Top weeks
+    document.getElementById('topWeeksList').innerHTML = d.top_weeks.map((w,i) => `
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border-dim)">
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="font-size:11px;width:20px;color:var(--muted)">#${i+1}</span>
+          <span style="font-size:13px">Week ${w.week}</span>
+        </div>
+        <span style="font-family:'Syne',sans-serif;font-weight:600;font-size:14px;color:var(--gold-light)">${fmtCurrency(w.sales,true)}</span>
+      </div>`).join('');
+
+    // Heatmap
+    renderHeatmap(d.heatmap);
+
+    // Promo effect
+    const noPromo = d.promo_effect.find(p => p.promotion === 0);
+    const promo   = d.promo_effect.find(p => p.promotion === 1);
+    if (promoC) promoC.destroy();
+    promoC = new Chart(document.getElementById('promoChart'), {
+      type: 'bar',
+      data: {
+        labels: ['Standard', 'With Promotion'],
+        datasets: [{
+          data: [noPromo?.mean||0, promo?.mean||0],
+          backgroundColor: ['rgba(78,158,255,0.3)','rgba(200,168,75,0.7)'],
+          borderColor: ['#4e9eff','#c8a84b'], borderWidth: 1.5, borderRadius: 8,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, indexAxis: 'y',
+        plugins: { legend:{display:false}, tooltip:{ backgroundColor:'#161b24', borderColor:'rgba(200,168,75,0.3)', borderWidth:1, titleColor:'#f5f3ee', bodyColor:'rgba(245,243,238,0.7)', callbacks:{label:ctx=>` Avg: ${fmtCurrency(ctx.parsed.x)}`} } },
+        scales: {
+          x: { ticks:{color:'rgba(245,243,238,0.4)',font:{size:11},callback:v=>fmtCurrency(v,true)}, grid:{color:'rgba(255,255,255,0.04)'}, border:{color:'rgba(255,255,255,0.06)'} },
+          y: { ticks:{color:'rgba(245,243,238,0.7)',font:{size:12}}, grid:{display:false}, border:{color:'rgba(255,255,255,0.06)'} }
+        }
+      }
+    });
+    const promoLift = noPromo && promo ? (((promo.mean - noPromo.mean)/noPromo.mean)*100).toFixed(1) : 0;
+    document.getElementById('promoStats').innerHTML = `
+      <div class="promo-row"><div class="label">Standard Avg</div><div class="val">${fmtCurrency(noPromo?.mean||0)}</div></div>
+      <div class="promo-row"><div class="label">Promo Avg</div><div class="val" style="color:var(--gold)">${fmtCurrency(promo?.mean||0)}</div><div class="sub">+${promoLift}% lift</div></div>`;
+
+    // Stacked area by category + month
+    renderStackedChart(d.heatmap);
+  }
+
+  function renderHeatmap(data) {
+    const cats = [...new Set(data.map(d=>d.category))];
+    const allVals = data.map(d=>d.sales);
+    const minV = Math.min(...allVals), maxV = Math.max(...allVals);
+
+    function cellColor(v) {
+      const t = (v - minV) / (maxV - minV);
+      const r = Math.round(13  + t * (200-13));
+      const g = Math.round(15  + t * (168-15));
+      const b = Math.round(20  + t * (75-20));
+      return `rgb(${r},${g},${b})`;
+    }
+
+    let html = '<div class="heatmap-grid">';
+    // headers
+    html += '<div></div>';
+    MONTHS.forEach(m => html += `<div class="hm-header">${m}</div>`);
+    // rows
+    cats.forEach(cat => {
+      html += `<div class="hm-row-label">${cat.split(' ')[0]}</div>`;
+      MONTHS.forEach((m,mi) => {
+        const cell = data.find(d=>d.category===cat && d.month===(mi+1));
+        const v    = cell ? cell.sales : 0;
+        html += `<div class="hm-cell" style="background:${cellColor(v)}" data-tip="${m}: ${fmtCurrency(v,true)}"></div>`;
+      });
+    });
+    html += '</div>';
+    document.getElementById('heatmapContainer').innerHTML = html;
+    document.getElementById('heatmapLegend').innerHTML = `
+      <span>Low</span>
+      <div style="width:80px;height:8px;border-radius:4px;background:linear-gradient(90deg,rgb(13,15,20),rgb(200,168,75));margin:0 4px"></div>
+      <span>High</span>`;
+  }
+
+  function renderStackedChart(heatData) {
+    const cats = [...new Set(heatData.map(d=>d.category))];
+    const datasets = cats.map((cat,i) => ({
+      label: cat,
+      data: MONTHS.map((_,mi) => {
+        const cell = heatData.find(d=>d.category===cat && d.month===(mi+1));
+        return cell ? cell.sales : 0;
+      }),
+      backgroundColor: COLORS[i] + '55',
+      borderColor: COLORS[i], borderWidth: 1.5, fill: true, tension: .4, pointRadius: 2,
+    }));
+    if (stackedC) stackedC.destroy();
+    stackedC = new Chart(document.getElementById('stackedChart'), {
+      type: 'line',
+      data: { labels: MONTHS, datasets },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend:{labels:{color:'rgba(245,243,238,0.6)',font:{size:11,family:'DM Sans'},boxWidth:10}}, tooltip:{backgroundColor:'#161b24',borderColor:'rgba(200,168,75,0.3)',borderWidth:1,titleColor:'#f5f3ee',bodyColor:'rgba(245,243,238,0.7)'} },
+        scales: {
+          x: { stacked:true, ticks:{color:'rgba(245,243,238,0.4)',font:{size:11}}, grid:{color:'rgba(255,255,255,0.04)'}, border:{color:'rgba(255,255,255,0.06)'} },
+          y: { stacked:true, ticks:{color:'rgba(245,243,238,0.4)',font:{size:11},callback:v=>fmtCurrency(v,true)}, grid:{color:'rgba(255,255,255,0.04)'}, border:{color:'rgba(255,255,255,0.06)'} }
+        }
+      }
+    });
+  }
+
+  async function initYearTabs() {
+    const d = await apiFetch('/api/analytics?year=2024');
+    const years = d.available_years;
+    const latestYear = Math.max(...years);
+    const tabs = document.getElementById('yearTabs');
+    tabs.innerHTML = years.map(y => `<button class="year-tab ${y===latestYear?'active':''}" onclick="switchYear(${y},this)">${y}</button>`).join('');
+    loadAnalytics(latestYear);
+  }
+
+  function switchYear(year, el) {
+    document.querySelectorAll('.year-tab').forEach(t=>t.classList.remove('active'));
+    el.classList.add('active');
+    loadAnalytics(year);
+  }
+
+  initYearTabs();
+</script>
+</body>
+</html>

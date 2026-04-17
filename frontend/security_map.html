@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CryptoShield — GeoIP Threat Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+:root {
+  --bg:     #020c18;
+  --panel:  rgba(5,15,31,0.96);
+  --border: #0d2540;
+  --accent: #00d4ff;
+  --red:    #ff4d6d;
+  --green:  #00ff9d;
+  --yellow: #ffbb00;
+  --purple: #a855f7;
+  --orange: #f97316;
+  --muted:  #4a7a9b;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: var(--bg);
+  font-family: 'Share Tech Mono', monospace;
+  color: var(--accent);
+  overflow: hidden;
+  height: 100vh;
+}
+
+/* ── HEADER ─────────────────────────────────── */
+.header {
+  position: absolute; top: 0; left: 0; right: 0; height: 52px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 20px; z-index: 1000;
+  box-shadow: 0 2px 20px rgba(0,212,255,0.08);
+}
+.logo { display: flex; align-items: center; gap: 12px; }
+.logo-icon { font-size: 22px; }
+.logo-text { font-size: 16px; font-weight: bold; letter-spacing: 3px;
+  color: var(--accent); text-shadow: 0 0 14px rgba(0,212,255,0.6); }
+.logo-sub { font-size: 10px; color: var(--muted); letter-spacing: 2px; margin-top: 1px; }
+.header-center { display: flex; align-items: center; gap: 16px; }
+.hbadge { padding: 3px 10px; border-radius: 12px; font-size: 10px; font-weight: bold;
+  letter-spacing: 1px; border: 1px solid; }
+.hbadge.live { background: rgba(0,255,157,0.1); color: var(--green); border-color: rgba(0,255,157,0.3); }
+.hbadge.warn { background: rgba(255,77,109,0.1); color: var(--red);   border-color: rgba(255,77,109,0.3); }
+.header-right { display: flex; align-items: center; gap: 20px; font-size: 11px; color: var(--muted); }
+.header-right b { color: var(--accent); }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block;
+  background: var(--green); box-shadow: 0 0 8px var(--green); animation: blink 2s infinite; }
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
+
+/* ── BACK BUTTON ─────────────────────────────── */
+.back-btn {
+  position: absolute; top: 62px; left: 15px; z-index: 900;
+  background: var(--panel); border: 1px solid var(--border);
+  color: var(--accent); padding: 6px 14px; border-radius: 6px;
+  font-family: 'Share Tech Mono', monospace; font-size: 11px;
+  cursor: pointer; letter-spacing: 1px;
+  transition: all .2s;
+}
+.back-btn:hover { border-color: var(--accent); background: rgba(0,212,255,0.08); }
+
+/* ── MAP ─────────────────────────────────────── */
+#map {
+  position: absolute; top: 52px; bottom: 0; left: 0; right: 0; z-index: 1;
+}
+
+/* dark tile filter */
+.leaflet-tile { filter: brightness(0.35) saturate(0.6) hue-rotate(185deg); }
+
+/* ── COUNTER PANEL (top-left) ─────────────────── */
+.counter-panel {
+  position: absolute; left: 15px; top: 120px; z-index: 900;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 8px; padding: 14px 18px;
+  box-shadow: 0 0 24px rgba(0,212,255,0.12);
+  min-width: 160px;
+}
+.counter-row { display: flex; flex-direction: column; align-items: center;
+  margin-bottom: 14px; }
+.counter-row:last-child { margin-bottom: 0; }
+.counter-val { font-size: 36px; font-weight: bold; line-height: 1; }
+.counter-val.red    { color: var(--red);    text-shadow: 0 0 14px rgba(255,77,109,0.5); }
+.counter-val.yellow { color: var(--yellow); text-shadow: 0 0 14px rgba(255,187,0,0.5); }
+.counter-val.cyan   { color: var(--accent); text-shadow: 0 0 14px rgba(0,212,255,0.5); }
+.counter-label { font-size: 9px; color: var(--muted); letter-spacing: 2px;
+  text-transform: uppercase; margin-top: 3px; }
+.divider { height: 1px; background: var(--border); width: 100%; margin: 10px 0; }
+
+/* ── ATTACK FEED PANEL (right) ────────────────── */
+.feed-panel {
+  position: absolute; right: 15px; top: 62px; width: 310px; z-index: 900;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 8px; overflow: hidden;
+  box-shadow: 0 0 24px rgba(0,212,255,0.12);
+}
+.feed-panel-head {
+  padding: 10px 14px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.feed-panel-head h3 { font-size: 11px; letter-spacing: 2px; color: var(--accent); }
+.feed-total { font-size: 10px; color: var(--muted); }
+.feed-list { max-height: 320px; overflow-y: auto; padding: 6px 0; }
+.feed-list::-webkit-scrollbar { width: 3px; }
+.feed-list::-webkit-scrollbar-thumb { background: var(--border); }
+
+.feed-entry {
+  padding: 8px 14px; border-bottom: 1px solid rgba(13,37,64,0.5);
+  animation: fadeSlide .4s ease;
+}
+@keyframes fadeSlide { from{opacity:0;transform:translateY(-6px)} to{opacity:1;transform:none} }
+.fe-row1 { display: flex; align-items: center; justify-content: space-between; margin-bottom: 3px; }
+.fe-ip    { color: var(--red); font-size: 12px; font-weight: bold; }
+.fe-time  { color: var(--muted); font-size: 10px; }
+.fe-row2  { display: flex; align-items: center; gap: 6px; }
+.fe-country { color: var(--green); font-size: 11px; }
+.fe-city    { color: var(--muted); font-size: 10px; }
+.fe-type-badge {
+  font-size: 9px; padding: 1px 6px; border-radius: 3px; font-weight: bold; margin-left: auto;
+}
+.fe-type-badge.TEMP_BLOCK { background: rgba(255,187,0,.15); color: var(--yellow); }
+.fe-type-badge.BLACKLIST  { background: rgba(255,77,109,.15); color: var(--red); }
+.fe-type-badge.DPI_ATTACK { background: rgba(249,115,22,.15); color: var(--orange); }
+.fe-reason { color: var(--muted); font-size: 9px; margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── COUNTRY STATS PANEL (bottom-right) ──────── */
+.country-panel {
+  position: absolute; right: 15px; bottom: 20px; width: 310px; z-index: 900;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 8px; overflow: hidden;
+  box-shadow: 0 0 24px rgba(0,212,255,0.12);
+}
+.country-panel-head {
+  padding: 10px 14px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.country-panel-head h3 { font-size: 11px; letter-spacing: 2px; color: var(--accent); }
+.country-list { padding: 6px 14px; }
+.country-row  { display: flex; align-items: center; justify-content: space-between;
+  padding: 5px 0; border-bottom: 1px solid rgba(13,37,64,0.5); font-size: 11px; }
+.country-row:last-child { border-bottom: none; }
+.country-name { color: var(--text, #cdd8f0); }
+.country-bar-wrap { flex: 1; margin: 0 10px; height: 4px; background: rgba(13,37,64,0.8);
+  border-radius: 2px; overflow: hidden; }
+.country-bar  { height: 100%; background: var(--red); border-radius: 2px; transition: width .5s; }
+.country-count { color: var(--red); font-weight: bold; font-size: 11px; min-width: 24px; text-align: right; }
+
+/* ── LEGEND ──────────────────────────────────── */
+.legend {
+  position: absolute; left: 15px; bottom: 20px; z-index: 900;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 8px; padding: 12px 16px;
+  box-shadow: 0 0 24px rgba(0,212,255,0.12);
+  font-size: 10px;
+}
+.legend-title { color: var(--accent); letter-spacing: 2px; margin-bottom: 8px; font-size: 10px; }
+.legend-row { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; color: var(--muted); }
+.legend-row:last-child { margin-bottom: 0; }
+.ldot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.lline { width: 20px; height: 2px; flex-shrink: 0; }
+
+/* ── SCAN LINE EFFECT ────────────────────────── */
+.scanline {
+  position: absolute; top: 52px; left: 0; right: 0; bottom: 0;
+  background: repeating-linear-gradient(0deg,
+    transparent, transparent 2px,
+    rgba(0,212,255,0.015) 2px, rgba(0,212,255,0.015) 4px);
+  pointer-events: none; z-index: 2;
+}
+
+/* ── TOAST ───────────────────────────────────── */
+.toast {
+  position: absolute; top: 62px; left: 50%; transform: translateX(-50%);
+  background: rgba(255,77,109,0.15); border: 1px solid rgba(255,77,109,0.5);
+  color: var(--red); padding: 8px 20px; border-radius: 6px; font-size: 12px;
+  z-index: 1000; display: none; letter-spacing: 1px; white-space: nowrap;
+  animation: fadeSlide .3s ease;
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="logo">
+    <span class="logo-icon">🛡️</span>
+    <div>
+      <div class="logo-text">CRYPTOSHIELD</div>
+      <div class="logo-sub">GEOIP THREAT MAP · BUSINESS HELPER SECURITY</div>
+    </div>
+  </div>
+  <div class="header-center">
+    <span class="hbadge live" id="hdr-status">● LIVE MONITORING</span>
+    <span style="font-size:11px;color:var(--muted)" id="hdr-time"></span>
+  </div>
+  <div class="header-right">
+    <span>ATTACKS: <b id="hdr-attacks">0</b></span>
+    <span>COUNTRIES: <b id="hdr-countries">0</b></span>
+    <span>BLOCKED: <b id="hdr-blocked" style="color:var(--red)">0</b></span>
+    <span class="dot" id="conn-dot"></span>
+  </div>
+</div>
+
+<!-- BACK TO DASHBOARD -->
+<button class="back-btn" onclick="window.location='http://127.0.0.1:5000/security/dashboard'">
+  ← DASHBOARD
+</button>
+
+<!-- MAP -->
+<div id="map"></div>
+<div class="scanline"></div>
+
+<!-- ATTACK COUNTER (top-left) -->
+<div class="counter-panel">
+  <div class="counter-row">
+    <div class="counter-val red" id="cnt-attacks">0</div>
+    <div class="counter-label">Attack Sources</div>
+  </div>
+  <div class="divider"></div>
+  <div class="counter-row">
+    <div class="counter-val yellow" id="cnt-countries">0</div>
+    <div class="counter-label">Countries</div>
+  </div>
+  <div class="divider"></div>
+  <div class="counter-row">
+    <div class="counter-val cyan" id="cnt-blocked">0</div>
+    <div class="counter-label">IPs Blocked</div>
+  </div>
+</div>
+
+<!-- ATTACK FEED (right) -->
+<div class="feed-panel">
+  <div class="feed-panel-head">
+    <h3>⚡ LIVE ATTACK FEED</h3>
+    <span class="feed-total" id="feed-total">0 events</span>
+  </div>
+  <div class="feed-list" id="feed-list">
+    <div style="padding:20px;text-align:center;color:var(--muted);font-size:11px">
+      Monitoring for attacks...<br>Trigger attacks to see them here
+    </div>
+  </div>
+</div>
+
+<!-- COUNTRY STATS (bottom-right) -->
+<div class="country-panel">
+  <div class="country-panel-head">
+    <h3>🌍 TOP ATTACK SOURCES</h3>
+    <span style="font-size:10px;color:var(--muted)" id="country-sub">By country</span>
+  </div>
+  <div class="country-list" id="country-list">
+    <div style="padding:10px 0;text-align:center;color:var(--muted);font-size:11px">No data yet</div>
+  </div>
+</div>
+
+<!-- LEGEND (bottom-left) -->
+<div class="legend">
+  <div class="legend-title">MAP LEGEND</div>
+  <div class="legend-row"><div class="ldot" style="background:#ff4d6d;box-shadow:0 0 6px #ff4d6d"></div> Attack Source</div>
+  <div class="legend-row"><div class="ldot" style="background:#00d4ff;box-shadow:0 0 6px #00d4ff"></div> Protected Server (You)</div>
+  <div class="legend-row"><div class="lline" style="background:#ff4d6d"></div> Active Attack Line</div>
+  <div class="legend-row"><div class="lline" style="background:rgba(255,77,109,0.3)"></div> Faded (expired)</div>
+  <div style="margin-top:8px;color:var(--muted);font-size:9px">Polling every 3s · AES-256 encrypted log</div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  CONFIG
+// ═══════════════════════════════════════════════════════
+const API = 'http://127.0.0.1:5000';
+
+// Change this to your actual location if you want the
+// "protected server" pin in the right place
+const SERVER_LOC = { lat: 13.0827, lon: 80.2707, label: 'Business Helper Server' };
+
+// ═══════════════════════════════════════════════════════
+//  MAP INIT
+// ═══════════════════════════════════════════════════════
+const map = L.map('map', { zoomControl: true, attributionControl: false })
+             .setView([20, 10], 2);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 18, attribution: 'OpenStreetMap'
+}).addTo(map);
+
+// Server marker (victim)
+const serverIcon = L.divIcon({
+  html: `<div style="
+    width:16px;height:16px;border-radius:50%;
+    background:#00d4ff;border:2px solid #fff;
+    box-shadow:0 0 18px #00d4ff,0 0 40px rgba(0,212,255,0.4);
+    animation:pulse 2s infinite;
+  "></div>
+  <style>@keyframes pulse{0%,100%{box-shadow:0 0 18px #00d4ff}50%{box-shadow:0 0 30px #00d4ff,0 0 50px rgba(0,212,255,.5)}}</style>`,
+  className: '', iconSize: [16, 16], iconAnchor: [8, 8],
+});
+
+L.marker([SERVER_LOC.lat, SERVER_LOC.lon], { icon: serverIcon })
+  .addTo(map)
+  .bindPopup(`<b style="color:#00d4ff">🖥 ${SERVER_LOC.label}</b><br><span style="color:#4a7a9b;font-size:11px">Protected by CryptoShield</span>`);
+
+// ═══════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════
+let knownIds    = new Set();
+let attackLines = [];   // {line, ts}
+let totalBlocked = 0;
+
+// ═══════════════════════════════════════════════════════
+//  CLOCK
+// ═══════════════════════════════════════════════════════
+function updateClock() {
+  document.getElementById('hdr-time').textContent = new Date().toLocaleTimeString();
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ═══════════════════════════════════════════════════════
+//  ATTACK TYPE COLOURS
+// ═══════════════════════════════════════════════════════
+const TYPE_COLORS = {
+  TEMP_BLOCK: '#ffbb00',
+  BLACKLIST:  '#ff4d6d',
+  DPI_ATTACK: '#f97316',
+};
+function atkColor(type) { return TYPE_COLORS[type] || '#ff4d6d'; }
+
+// ═══════════════════════════════════════════════════════
+//  DRAW ATTACK LINE ON MAP
+// ═══════════════════════════════════════════════════════
+function drawAttack(atk) {
+  if (!atk.lat || !atk.lon) return;
+
+  const color = atkColor(atk.event_type);
+
+  // Animated pulsing circle at attacker
+  const attackIcon = L.divIcon({
+    html: `<div style="
+      width:12px;height:12px;border-radius:50%;
+      background:${color};border:2px solid #fff;
+      box-shadow:0 0 12px ${color};
+    "></div>`,
+    className: '', iconSize: [12, 12], iconAnchor: [6, 6],
+  });
+
+  const marker = L.marker([atk.lat, atk.lon], { icon: attackIcon })
+    .addTo(map)
+    .bindPopup(`
+      <div style="font-family:monospace;font-size:12px;min-width:180px">
+        <b style="color:${color}">⚡ ${atk.event_type.replace('_',' ')}</b><br>
+        <span style="color:#ff4d6d">IP: ${atk.ip}</span><br>
+        <span style="color:#00ff9d">📍 ${atk.city || '?'}, ${atk.country || '?'}</span><br>
+        <span style="color:#4a7a9b;font-size:10px">${atk.reason}</span><br>
+        <span style="color:#4a7a9b;font-size:10px">${atk.ts}</span>
+      </div>`);
+
+  // Attack line: attacker → server
+  const line = L.polyline(
+    [[atk.lat, atk.lon], [SERVER_LOC.lat, SERVER_LOC.lon]],
+    { color, weight: 1.5, opacity: 0.85, dashArray: '4,6' }
+  ).addTo(map);
+
+  const entry = { line, marker, ts: Date.now() };
+  attackLines.push(entry);
+
+  // Fade line after 12s, remove after 24s
+  setTimeout(() => {
+    try { line.setStyle({ opacity: 0.2, dashArray: '2,8' }); } catch(e){}
+  }, 12000);
+  setTimeout(() => {
+    try { map.removeLayer(line); map.removeLayer(marker); } catch(e){}
+    attackLines = attackLines.filter(e => e !== entry);
+  }, 24000);
+}
+
+// ═══════════════════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════════════════
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 3000);
+}
+
+// ═══════════════════════════════════════════════════════
+//  FETCH & RENDER
+// ═══════════════════════════════════════════════════════
+async function fetchGeo() {
+  try {
+    const [geoRes, statsRes] = await Promise.all([
+      fetch(`${API}/security/geoip`),
+      fetch(`${API}/security/stats`),
+    ]);
+    if (!geoRes.ok) throw new Error('geo');
+    const geo   = await geoRes.json();
+    const stats = await statsRes.json();
+
+    document.getElementById('conn-dot').style.background = '#00ff9d';
+    document.getElementById('conn-dot').style.boxShadow  = '0 0 8px #00ff9d';
+
+    // Draw new attacks
+    const attacks = geo.attacks || [];
+    let newCount  = 0;
+    attacks.forEach(atk => {
+      const uid = atk.ip + atk.ts + atk.event_type;
+      if (!knownIds.has(uid)) {
+        knownIds.add(uid);
+        drawAttack(atk);
+        newCount++;
+      }
+    });
+    if (newCount > 0) showToast(`⚠ ${newCount} new attack${newCount>1?'s':''} detected!`);
+
+    // Header counters
+    const countries = [...new Set(attacks.map(a => a.country).filter(Boolean))];
+    document.getElementById('hdr-attacks').textContent   = attacks.length;
+    document.getElementById('hdr-countries').textContent = countries.length;
+    document.getElementById('hdr-blocked').textContent   = stats.stats?.blocked_requests || 0;
+    document.getElementById('cnt-attacks').textContent   = attacks.length;
+    document.getElementById('cnt-countries').textContent = countries.length;
+    document.getElementById('cnt-blocked').textContent   = stats.stats?.blocked_requests || 0;
+    document.getElementById('feed-total').textContent    = attacks.length + ' events';
+
+    // Feed list (right panel)
+    renderFeed(attacks.slice(0, 40));
+
+    // Country stats
+    renderCountries(attacks);
+
+  } catch(e) {
+    document.getElementById('conn-dot').style.background = '#ff4d6d';
+    document.getElementById('conn-dot').style.boxShadow  = '0 0 8px #ff4d6d';
+    document.getElementById('hdr-status').className = 'hbadge warn';
+    document.getElementById('hdr-status').textContent = '● DISCONNECTED';
+  }
+}
+
+function renderFeed(attacks) {
+  const el = document.getElementById('feed-list');
+  if (!attacks.length) {
+    el.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);font-size:11px">Monitoring for attacks...<br>Trigger attacks to see them here</div>';
+    return;
+  }
+  el.innerHTML = attacks.map(a => `
+    <div class="feed-entry">
+      <div class="fe-row1">
+        <span class="fe-ip">${a.ip}</span>
+        <span class="fe-time">${a.ts}</span>
+      </div>
+      <div class="fe-row2">
+        <span class="fe-country">${a.country || 'Unknown'}</span>
+        <span class="fe-city">${a.city ? '· ' + a.city : ''}</span>
+        <span class="fe-type-badge ${a.event_type}">${a.event_type.replace('_',' ')}</span>
+      </div>
+      <div class="fe-reason">${a.reason || ''}</div>
+    </div>`).join('');
+}
+
+function renderCountries(attacks) {
+  const counts = {};
+  attacks.forEach(a => {
+    if (a.country && a.country !== 'Unknown') {
+      counts[a.country] = (counts[a.country] || 0) + 1;
+    }
+  });
+  const sorted = Object.entries(counts).sort((a,b) => b[1]-a[1]).slice(0, 7);
+  const max    = sorted[0]?.[1] || 1;
+  const el     = document.getElementById('country-list');
+  if (!sorted.length) {
+    el.innerHTML = '<div style="padding:10px 0;text-align:center;color:var(--muted);font-size:11px">No data yet</div>';
+    return;
+  }
+  el.innerHTML = sorted.map(([country, count]) => `
+    <div class="country-row">
+      <span class="country-name">${country}</span>
+      <div class="country-bar-wrap">
+        <div class="country-bar" style="width:${Math.round(count/max*100)}%"></div>
+      </div>
+      <span class="country-count">${count}</span>
+    </div>`).join('');
+  document.getElementById('country-sub').textContent = sorted.length + ' countries';
+}
+
+// ═══════════════════════════════════════════════════════
+//  BOOT
+// ═══════════════════════════════════════════════════════
+fetchGeo();
+setInterval(fetchGeo, 3000);
+</script>
+</body>
+</html>

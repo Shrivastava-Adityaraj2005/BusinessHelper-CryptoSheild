@@ -1,0 +1,15 @@
+{
+  "total_suspicious": 3,
+  "last_updated": "2026-04-09T01:13:59.714254",
+  "by_reason": {
+    "Brute Force \u2014 5 failed logins in 60s": 1,
+    "DPI: sql_injection": 1,
+    "DoS/SYN Flood \u2014 61 req in 10s": 1
+  },
+  "by_protocol": {
+    "HTTP": 3
+  },
+  "top_sources": {
+    "127.0.0.1": 3
+  }
+}

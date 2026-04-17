@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Data Explorer — Business Helper</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="assets/css/shared.css"/>
+<style>
+  .filter-bar {
+    display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap;
+    background: var(--surface2); border: 1px solid var(--border-dim);
+    border-radius: var(--radius); padding: 16px 20px; margin-bottom: 20px;
+  }
+  .filter-grp { display: flex; flex-direction: column; gap: 5px; }
+  .filter-grp label { font-size: 10px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing:.07em; }
+
+  .pagination {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 16px; font-size: 13px; color: var(--muted);
+  }
+  .pagination-btns { display: flex; gap: 6px; }
+  .page-btn {
+    width: 32px; height: 32px; border-radius: 6px;
+    background: var(--surface3); border: 1px solid var(--border-dim);
+    color: var(--paper); cursor: pointer; font-size: 13px;
+    display: grid; place-items: center; transition: all .2s;
+  }
+  .page-btn:hover { border-color: var(--border); background: var(--gold-dim); color: var(--gold); }
+  .page-btn.active { background: var(--gold-dim); border-color: var(--border); color: var(--gold-light); font-weight: 600; }
+  .page-btn:disabled { opacity: .3; cursor: not-allowed; }
+
+  .summary-row {
+    display: grid; grid-template-columns: repeat(3,1fr); gap: 14px; margin-bottom: 20px;
+  }
+  .summary-chip {
+    background: var(--surface2); border: 1px solid var(--border-dim);
+    border-radius: var(--radius-sm); padding: 14px 18px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .summary-chip .icon { font-size: 20px; }
+  .summary-chip .info .val { font-family: 'Syne', sans-serif; font-weight: 600; font-size: 18px; }
+  .summary-chip .info .lbl { font-size: 11px; color: var(--muted); }
+
+  .table-wrap { overflow-x: auto; }
+  .sort-btn { background:none;border:none;cursor:pointer;color:var(--muted);font-size:11px;padding:0 4px;transition:color .2s; }
+  .sort-btn:hover { color: var(--gold); }
+</style>
+</head>
+<body>
+<nav class="sidebar" id="sidebar"></nav>
+<div class="main">
+  <div class="topbar">
+    <div class="topbar-title">
+      <h1>Data Explorer</h1>
+      <p>Browse and filter raw sales records</p>
+    </div>
+    <div class="topbar-right">
+      <span class="badge badge-gold" id="totalBadge">— records</span>
+    </div>
+  </div>
+  <div class="page-content">
+
+    <!-- Summary -->
+    <div class="summary-row">
+      <div class="summary-chip">
+        <div class="icon">📦</div>
+        <div class="info"><div class="val" id="sumTotal">—</div><div class="lbl">Total Records</div></div>
+      </div>
+      <div class="summary-chip">
+        <div class="icon">🏷️</div>
+        <div class="info"><div class="val" id="sumCats">5</div><div class="lbl">Categories</div></div>
+      </div>
+      <div class="summary-chip">
+        <div class="icon">🏪</div>
+        <div class="info"><div class="val" id="sumStores">4</div><div class="lbl">Stores</div></div>
+      </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="filter-bar">
+      <div class="filter-grp">
+        <label>Category</label>
+        <select class="select" id="filterCat" onchange="applyFilters()">
+          <option value="">All Categories</option>
+        </select>
+      </div>
+      <div class="filter-grp">
+        <label>Store</label>
+        <select class="select" id="filterStore" onchange="applyFilters()">
+          <option value="">All Stores</option>
+        </select>
+      </div>
+      <div class="filter-grp">
+        <label>Per Page</label>
+        <select class="select" id="perPage" onchange="applyFilters()">
+          <option value="10">10</option>
+          <option value="20" selected>20</option>
+          <option value="50">50</option>
+        </select>
+      </div>
+      <button class="btn btn-outline" onclick="resetFilters()">Reset</button>
+    </div>
+
+    <!-- Table -->
+    <div class="card">
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Date <button class="sort-btn" onclick="sortBy('date')">⇅</button></th>
+              <th>Category</th>
+              <th>Store</th>
+              <th>Sales <button class="sort-btn" onclick="sortBy('sales')">⇅</button></th>
+              <th>Units <button class="sort-btn" onclick="sortBy('units')">⇅</button></th>
+              <th>Promotion</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody">
+            <tr><td colspan="6" style="text-align:center;padding:32px"><div class="skeleton" style="height:16px;width:200px;margin:auto"></div></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <span id="paginationInfo">Loading…</span>
+        <div class="pagination-btns" id="paginationBtns"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script src="assets/js/shared.js?v=2"></script>
+<script>
+  requireAuth();
+  document.getElementById('sidebar').innerHTML = buildSidebar('data');
+  populateUser();
+
+  let currentPage = 1;
+  let sortField = 'date', sortDir = -1;
+
+  const CAT_COLORS = {
+    'Electronics':'#4e9eff','Clothing':'#c8a84b',
+    'Food & Beverage':'#3dcf8a','Home & Garden':'#e84545','Sports':'#9b7fe8'
+  };
+
+  async function loadData() {
+    const cat   = document.getElementById('filterCat').value;
+    const store = document.getElementById('filterStore').value;
+    const pp    = document.getElementById('perPage').value;
+    const url   = `/api/data?page=${currentPage}&per_page=${pp}${cat?'&category='+encodeURIComponent(cat):''}${store?'&store='+encodeURIComponent(store):''}`;
+    const d     = await apiFetch(url);
+
+    // Populate filters if not done
+    const selCat = document.getElementById('filterCat');
+    const selStr = document.getElementById('filterStore');
+    if (selCat.options.length <= 1) {
+      d.categories.forEach(c => selCat.add(new Option(c,c)));
+      d.stores.forEach(s => selStr.add(new Option(s,s)));
+    }
+
+    // Summary
+    document.getElementById('sumTotal').textContent = fmtNum(d.total);
+    document.getElementById('totalBadge').textContent = `${fmtNum(d.total)} records`;
+
+    // Table
+    const tbody = document.getElementById('tableBody');
+    if (d.data.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:32px;color:var(--muted)">No records match the current filters.</td></tr>';
+    } else {
+      tbody.innerHTML = d.data.map(row => `
+        <tr>
+          <td style="color:var(--muted)">${row.date}</td>
+          <td>
+            <span style="display:inline-flex;align-items:center;gap:6px">
+              <span style="width:7px;height:7px;border-radius:50%;background:${CAT_COLORS[row.category]||'#fff'};flex-shrink:0"></span>
+              ${row.category}
+            </span>
+          </td>
+          <td>${row.store}</td>
+          <td style="font-family:'Syne',sans-serif;font-weight:600">${fmtCurrency(row.sales)}</td>
+          <td>${fmtNum(row.units)}</td>
+          <td><span class="tag ${row.promotion?'tag-yes':'tag-no'}">${row.promotion?'Yes':'No'}</span></td>
+        </tr>`).join('');
+    }
+
+    // Pagination
+    document.getElementById('paginationInfo').textContent =
+      `Page ${d.current_page} of ${d.pages} · ${fmtNum(d.total)} total records`;
+
+    const pg = document.getElementById('paginationBtns');
+    pg.innerHTML = '';
+    const addBtn = (label, page, disabled=false, active=false) => {
+      const b = document.createElement('button');
+      b.className = `page-btn${active?' active':''}`;
+      b.textContent = label; b.disabled = disabled;
+      b.onclick = () => { currentPage = page; loadData(); };
+      pg.appendChild(b);
+    };
+    addBtn('‹', currentPage-1, currentPage===1);
+    const start = Math.max(1, currentPage-2);
+    const end   = Math.min(d.pages, currentPage+2);
+    for (let p=start; p<=end; p++) addBtn(p, p, false, p===currentPage);
+    addBtn('›', currentPage+1, currentPage===d.pages);
+  }
+
+  function applyFilters() { currentPage = 1; loadData(); }
+  function resetFilters() {
+    document.getElementById('filterCat').value  = '';
+    document.getElementById('filterStore').value = '';
+    document.getElementById('perPage').value     = '20';
+    currentPage = 1; loadData();
+  }
+  function sortBy(field) {
+    sortField = field; sortDir *= -1; loadData();
+  }
+
+  loadData();
+</script>
+</body>
+</html>

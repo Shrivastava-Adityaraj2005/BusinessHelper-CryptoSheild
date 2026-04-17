@@ -1,0 +1,13 @@
+flask==3.0.0
+flask-cors==4.0.0
+pandas==2.1.4
+numpy==1.26.2
+scikit-learn==1.3.2
+openpyxl==3.1.2
+xlrd==2.0.1
+
+# ── CryptoShield Security Layer ──────────────────
+cryptography>=41.0.0
+geoip2>=4.7.0
+joblib>=1.3.0
+# twilio>=8.0.0   # Uncomment to enable SMS alerts
